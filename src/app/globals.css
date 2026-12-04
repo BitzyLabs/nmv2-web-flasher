@@ -522,6 +522,13 @@ body {
   content: '— ';
 }
 
+/* The NerdMiner tagline opens with ~, and — ~ reads as two markers
+   in a row. The dash is the house signature, so the kicker that
+   carries a tilde drops it instead. */
+.brand-kicker.kicker-no-dash::before {
+  content: none;
+}
+
 /* The Bitzy Labs + FLASHER lockup */
 .brand-badge {
   font-family: 'M PLUS 1 Code', ui-monospace, SFMono-Regular, monospace;

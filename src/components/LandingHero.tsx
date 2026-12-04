@@ -1262,7 +1262,14 @@ export default function LandingHero() {
               </div>
             ) : (
               <div className="mb-9 space-y-1">
-                <p className="brand-kicker">
+                <p
+                  className={
+                    (heroSource?.intro?.kicker ?? heroSource?.tagline ?? '')
+                      .startsWith('~')
+                      ? 'brand-kicker kicker-no-dash'
+                      : 'brand-kicker'
+                  }
+                >
                   {heroSource?.intro?.kicker ?? heroSource?.tagline ?? selectedDevice}
                 </p>
                 <h1 className="font-doto text-3xl font-bold tracking-tight text-[var(--color-ink)] sm:text-4xl">

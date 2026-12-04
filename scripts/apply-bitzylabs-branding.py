@@ -2500,6 +2500,50 @@ def patch_nerdminer_tagline() -> None:
     note(changed, "devices.ts: NerdMiner tagline -> ~ 350 Kh/s")
 
 
+def patch_kicker_dash() -> None:
+    """Drop the house dash from a kicker that opens with a tilde.
+
+    .brand-kicker::before paints an em-dash in front of every kicker --
+    the house signature -- but the NerdMiner tagline opens with ~, and
+    "— ~ 350 KH/S" reads as two markers stacked. The dash stays on every
+    other kicker; the hero's <p> learns to drop it when its text opens
+    with ~, and globals.css grows the rule that makes the class mean
+    something. Both anchors are exact text: upstream changing how the
+    hero renders its kicker is a change to look at, not to guess.
+    """
+    hero = ROOT / "src" / "components" / "LandingHero.tsx"
+    css = ROOT / "src" / "app" / "globals.css"
+    changed = replace_once(
+        hero,
+        '                <p className="brand-kicker">\n'
+        "                  {heroSource?.intro?.kicker ?? heroSource?.tagline ?? selectedDevice}\n"
+        "                </p>\n",
+        "                <p\n"
+        "                  className={\n"
+        "                    (heroSource?.intro?.kicker ?? heroSource?.tagline ?? '')\n"
+        "                      .startsWith('~')\n"
+        "                      ? 'brand-kicker kicker-no-dash'\n"
+        "                      : 'brand-kicker'\n"
+        "                  }\n"
+        "                >\n"
+        "                  {heroSource?.intro?.kicker ?? heroSource?.tagline ?? selectedDevice}\n"
+        "                </p>\n",
+    )
+    changed |= replace_once(
+        css,
+        ".brand-kicker::before {\n  content: '— ';\n}\n",
+        ".brand-kicker::before {\n  content: '— ';\n}\n"
+        "\n"
+        "/* The NerdMiner tagline opens with ~, and — ~ reads as two markers\n"
+        "   in a row. The dash is the house signature, so the kicker that\n"
+        "   carries a tilde drops it instead. */\n"
+        ".brand-kicker.kicker-no-dash::before {\n"
+        "  content: none;\n"
+        "}\n",
+    )
+    note(changed, "kicker: a tilde-opening tagline drops the house dash")
+
+
 # --- The DevBoard Tests overlay ---------------------------------------------
 
 # The fork's own files. These are paths upstream has never had, so the merge
@@ -4305,6 +4349,8 @@ def validate() -> None:
         problems.append(f"globals.css: the first crimson {CRIMSON_PREV} is still defined")
     if "-bitronics" in css:
         problems.append("globals.css: still defines the -bitronics token")
+    if ".brand-kicker.kicker-no-dash::before" not in css:
+        problems.append("globals.css: the rule that drops the dash for a ~ kicker is gone")
     # The store's scheme and this flasher's motion: every one of these is
     # something the patcher puts in and a fresh upstream sync would take
     # straight back out, so the end state is judged on their presence and
@@ -4726,6 +4772,10 @@ def validate() -> None:
     for photo in ("Bitronics_hw", "fondoNM3"):
         if photo in hero:
             problems.append(f"LandingHero.tsx: still references {photo}.png")
+    if "kicker-no-dash" not in hero:
+        problems.append(
+            "LandingHero.tsx: the hero kicker no longer drops the house dash for a ~ tagline"
+        )
 
     strip = (ROOT / "src" / "components" / "ShopStrip.tsx").read_text()
     if "band-gold" in strip:
@@ -5089,6 +5139,7 @@ def main() -> int:
             # comment, and these finish what sits inside the band and the
             # pickers that open off it.
             patch_hero_light()
+            patch_kicker_dash()
             patch_picker_panels()
             patch_devboard_panel()
             # After every pass that writes a white surface or the bar: it
