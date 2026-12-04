@@ -122,7 +122,7 @@ export const DEVICE_SOURCES: DeviceSource[] = [
   {
     device: 'NerdMiner',
     category: 'miners',
-    tagline: '78 Kh/s',
+    tagline: '~ 350 Kh/s',
     shop: `${SHOP}`,
     keepsConfiguration: true,
     detectChip: true, // thirty-two boards across four different chips

@@ -2484,6 +2484,22 @@ def patch_device_shops() -> None:
     note(changed, f"devices.ts: shop links -> BitzyLabs{detail}")
 
 
+def patch_nerdminer_tagline() -> None:
+    """Quote the NerdMiner kit at ~ 350 Kh/s -- the number our bench sees.
+
+    The row is upstream's and carries their figure (78 Kh/s); the kits we
+    ship hash faster, and the picker's kicker is where a reader sees a
+    hashrate at all. Exact text through replace_once rather than a pattern:
+    -X theirs hands devices.ts back to upstream on any line they reword,
+    so this has to re-land after every merge, and a tagline upstream has
+    changed is a number somebody should look at rather than one we
+    silently overwrite.
+    """
+    path = ROOT / "src" / "lib" / "devices.ts"
+    changed = replace_once(path, "tagline: '78 Kh/s',", "tagline: '~ 350 Kh/s',")
+    note(changed, "devices.ts: NerdMiner tagline -> ~ 350 Kh/s")
+
+
 # --- The DevBoard Tests overlay ---------------------------------------------
 
 # The fork's own files. These are paths upstream has never had, so the merge
@@ -4657,6 +4673,10 @@ def validate() -> None:
             problems.append(f"devices.ts: NerdMiner allowlist misses {board!r}")
     if "includes: (board) =>" not in catalog:
         problems.append("devices.ts: NerdMiner has no board allowlist")
+    if "tagline: '~ 350 Kh/s'," not in catalog:
+        problems.append("devices.ts: the NerdMiner tagline must read '~ 350 Kh/s'")
+    if "tagline: '78 Kh/s'," in catalog:
+        problems.append("devices.ts: upstream's 78 Kh/s tagline is back on the NerdMiner row")
 
     firmware_root = ROOT / "public" / "firmware"
     present_folders = (
@@ -5059,6 +5079,7 @@ def main() -> int:
             patch_chrome()
             patch_selector()
             patch_device_shops()
+            patch_nerdminer_tagline()
             patch_devboards()
             # The picker filter runs after the rows are injected, so it sees
             # the fork's own additions alongside upstream's and keeps both.
