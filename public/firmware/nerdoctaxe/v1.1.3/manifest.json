@@ -1,0 +1,16 @@
+{
+  "version": "v1.1.3",
+  "boards": [
+    "NerdOctaxeGamma"
+  ],
+  "sha256": {
+    "NerdOctaxeGamma": "995368826eef62faab34fca498241008941da19573d0da463991fede01aa80df"
+  },
+  "upstream": {
+    "repo": "shufps/ESP-Miner-NerdQAxePlus",
+    "tag": "v1.1.3",
+    "assets": {
+      "NerdOctaxeGamma": "esp-miner-factory-NerdOCTAXE-Gamma-v1.1.3.bin"
+    }
+  }
+}
