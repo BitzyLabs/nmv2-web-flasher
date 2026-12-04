@@ -1,0 +1,28 @@
+{
+  "version": "v1.1.3",
+  "boards": [
+    "NerdQAxe++",
+    "NerdQAxe+",
+    "NerdAxe",
+    "NerdAxeGamma",
+    "NerdAxeGaia"
+  ],
+  "sha256": {
+    "NerdQAxe++": "8cd0a487655dd233ef27223b9e2273e4523a2616d5559ca61ee70c39963e6cd6",
+    "NerdQAxe+": "ed95f614035d94fc89ffa6027784c82194c27fd20060aa4015cf13416d52f4eb",
+    "NerdAxe": "f0a2abc10a75794e03a0b40d676fc2a5bc31d31c5f6a09fcf19d8efe41734edd",
+    "NerdAxeGamma": "86b6b76fb2c310d720e6a438552cf42d07b9b10479fb2b2522122a4db543d7df",
+    "NerdAxeGaia": "a082777c25fa1f865e4e87e74c2313981f0a41c51baaea2d973cc32305f8d9e0"
+  },
+  "upstream": {
+    "repo": "shufps/ESP-Miner-NerdQAxePlus",
+    "tag": "v1.1.3",
+    "assets": {
+      "NerdQAxe++": "esp-miner-factory-NerdQAxe++-v1.1.3.bin",
+      "NerdQAxe+": "esp-miner-factory-NerdQAxe+-v1.1.3.bin",
+      "NerdAxe": "esp-miner-factory-NerdAxe-v1.1.3.bin",
+      "NerdAxeGamma": "esp-miner-factory-NerdAxeGamma-v1.1.3.bin",
+      "NerdAxeGaia": "esp-miner-factory-NerdAxeGaia-v1.1.3.bin"
+    }
+  }
+}
