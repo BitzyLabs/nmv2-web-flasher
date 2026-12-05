@@ -3875,10 +3875,13 @@ def patch_hero_light() -> None:
     # The two checkboxes and their labels: dark: variants only exist to
     # serve the dark band, and the themed tokens do that job now -- the
     # ink and the crimson follow the reader's choice on their own.
+    # Anchored on upstream's own spelling: the word-mark sweep runs last,
+    # so a chain written against the swept form cannot match a file the
+    # merge just handed back -- fresh land is exactly when it must fire.
     changed |= replace_everywhere(
         path,
-        'className="w-4 h-4 accent-bitzy bg-gray-100 border-gray-300 rounded '
-        "focus:ring-bitzy dark:focus:ring-bitzy dark:ring-offset-gray-800 "
+        'className="w-4 h-4 accent-bitronics bg-gray-100 border-gray-300 rounded '
+        "focus:ring-bitronics dark:focus:ring-bitronics dark:ring-offset-gray-800 "
         'focus:ring-2 dark:bg-gray-700 dark:border-gray-600"',
         'className="w-4 h-4 accent-bitzy bg-gray-100 border-gray-300 rounded '
         'focus:ring-bitzy focus:ring-2"',
@@ -3891,10 +3894,12 @@ def patch_hero_light() -> None:
     changed |= replace_if_present(
         path,
         'className="w-64 px-3 py-2 text-sm border border-gray-300 rounded-md '
-        "focus:outline-none focus:ring-2 focus:ring-bitzy focus:border-transparent "
+        "focus:outline-none focus:ring-2 focus:ring-bitronics focus:border-transparent "
         'dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:placeholder-gray-400"',
+        # The end state is the committed one: panel ground, so the field
+        # follows the reader's theme (84b7490) rather than sitting white.
         'className="w-64 px-3 py-2 text-sm border '
-        'border-[var(--color-hairline-light)] bg-white rounded-md text-[var(--color-ink)] '
+        'border-[var(--color-hairline-light)] bg-[var(--color-panel)] rounded-md text-[var(--color-ink)] '
         'placeholder:text-[var(--color-muted-warm)] focus:outline-none focus:ring-2 '
         'focus:ring-bitzy focus:border-transparent"',
     )
@@ -3954,14 +3959,18 @@ def patch_hero_light() -> None:
     changed |= inject_once(
         path,
         "in dot matrix",
-        "// The Bitzy Labs signature: a white headline with exactly one word in gold.\n"
+        # Upstream's own text: the sweep that turns Bitronics into BitzyLabs
+        # runs last, so an anchor written against the swept form can never
+        # match a file the merge just handed back -- fresh land is exactly
+        # when this chain has to fire.
+        "// The Bitronics signature: a white headline with exactly one word in gold.\n"
         "function Headline({ text }: { text: string }) {\n"
         "  const words = text.trim().split(' ');\n"
         "  const accent = words.pop();\n"
         "\n"
         "  return (\n"
         "    <>\n"
-        "      {words.join(' ')} <span className=\"text-bitzy\">{accent}</span>\n"
+        "      {words.join(' ')} <span className=\"text-bitronics\">{accent}</span>\n"
         "    </>\n"
         "  );\n"
         "}",
