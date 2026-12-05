@@ -175,6 +175,31 @@ if ! CHECK="$(python3 scripts/apply-bitzylabs-branding.py --check 2>&1)"; then
 fi
 ok "churn night: validation + chain audit green on the synced tree"
 
+# The support serial hook: the fork-owned derivation comes through the
+# merge untouched, and the chain that wires it into LandingHero must land
+# exactly once -- never nested by a second run, never half-lost by the
+# merge. The replay is the honest test of both: the patcher runs again on
+# the tree the sync just produced and must change nothing at all.
+[ -s src/lib/bitzy/supportSerial.ts ] ||
+  die "supportSerial.ts lost through the sync (fork-owned path)"
+ok "churn night: support serial module survived the merge"
+[ "$(grep -c 'const settleSupportSerialRead = async () => {' src/components/LandingHero.tsx)" = "1" ] ||
+  die "support serial settle helper is not exactly once in LandingHero"
+[ "$(grep -c 'void startSupportSerialRead();' src/components/LandingHero.tsx)" = "1" ] ||
+  die "support serial read is not wired exactly once to Connect"
+[ "$(grep -c 'onClick={copySupportSerial}' src/components/LandingHero.tsx)" = "1" ] ||
+  die "support serial Copy button is not exactly once in the status card"
+ok "churn night: support serial hook landed exactly once"
+if ! REPLAY="$(python3 scripts/apply-bitzylabs-branding.py 2>&1)"; then
+  echo "$REPLAY"
+  die "patcher replay failed on the synced tree"
+fi
+[ -z "$(git status --porcelain)" ] || {
+  git status --porcelain
+  die "patcher replay changed the synced tree (support serial hook not idempotent)"
+}
+ok "churn night: patcher replay is a no-op after the sync"
+
 # ---- 4. quiet night: in step, nothing moves, nothing pushes ---------------
 echo "==> Quiet night: sync again"
 if ! OUTPUT="$(SKIP_BUILD=1 UPSTREAM_URL="$FAKE" ./scripts/sync-upstream.sh --push 2>&1)"; then

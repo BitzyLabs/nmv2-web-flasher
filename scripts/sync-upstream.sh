@@ -68,6 +68,7 @@ KEEP=(
   scripts/apply-bitzylabs-branding.py
   scripts/sync-upstream.sh
   scripts/upstream-mirror-test.sh
+  scripts/support-serial-fixture.sh
   .github/workflows/nextjs.yml
   .github/workflows/update-firmware.yml
   .github/workflows/sync-upstream.yml
@@ -169,6 +170,10 @@ elif command -v npm >/dev/null; then
   echo "==> Verifying the build still compiles"
   npm ci --silent
   npx next build >/dev/null && echo "    build OK"
+  # The support serial is a pure function of six MAC bytes; the QC fixture
+  # runs the real module (tsc path on CI's node 20) so a change to the
+  # derivation cannot ship on a green build alone.
+  ./scripts/support-serial-fixture.sh && echo "    support serial fixture OK"
 else
   echo "==> npm not found; skipping the build check"
 fi
