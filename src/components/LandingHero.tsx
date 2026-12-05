@@ -12,6 +12,8 @@ import {
   Loader2,
   CheckCircle2,
   AlertTriangle,
+  Check,
+  Copy,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { ESPLoader, Transport } from 'esptool-js';
@@ -28,6 +30,7 @@ import BoardArt from './BoardArt';
 import DeviceIntro from './DeviceIntro';
 import DevBoardPanel from './bitzy/DevBoardPanel';
 import { isDevBoard, isStm32 } from '@/lib/bitzy/devboards';
+import { deriveSupportSerial, macStringToBytes } from '@/lib/bitzy/supportSerial';
 import {
   describeDeviceId,
   flashBluePillSwd,
@@ -83,6 +86,15 @@ export default function LandingHero() {
     digest: string;
     upstream: { repo: string; asset: string } | null;
   } | null>(null);
+
+  // Support serial (Bitzy): the connected board's factory MAC, hashed into
+  // the identifier the support desk asks for. Read in the background once
+  // Connect succeeds -- best effort, one esptool session at a time, and
+  // never in the way of connecting or flashing.
+  const [supportSerial, setSupportSerial] = useState<string | null>(null);
+  const [supportSerialCopied, setSupportSerialCopied] = useState(false);
+  const supportSerialSessionRef = useRef(0);
+  const supportSerialReadRef = useRef<Promise<void> | null>(null);
   const [isChromiumBased, setIsChromiumBased] = useState(true);
   const [keepConfiguration, setKeepConfiguration] = useState(false);
   const [customAPName, setCustomAPName] = useState(false);
@@ -326,6 +338,7 @@ export default function LandingHero() {
   // scan can narrow itself down. Reuses the open port when there is one and
   // gives it back untouched; otherwise it borrows one and hands it back.
   const detectChip = async (): Promise<Chip | null> => {
+    await settleSupportSerialRead();
     const existing = serialPortRef.current;
     const port = existing ?? (await navigator.serial.requestPort());
 
@@ -439,6 +452,89 @@ export default function LandingHero() {
     }
   };
 
+  // Support serial (Bitzy): the factory MAC off the board we just opened,
+  // hashed into the identifier the support desk asks for. One esptool
+  // session at a time -- settle first, so a probe, a flash or a logging
+  // session can never overlap this read -- and always best effort: a board
+  // that will not answer gets no serial, and connecting and flashing carry
+  // on without it.
+  const settleSupportSerialRead = async () => {
+    supportSerialSessionRef.current += 1;
+    const pending = supportSerialReadRef.current;
+    supportSerialReadRef.current = null;
+    if (pending) await pending.catch(() => undefined);
+  };
+
+  const startSupportSerialRead = async () => {
+    // Only the miners carry one; every other device's flow is untouched.
+    if (selectedDevice !== 'NerdMiner') return;
+    await settleSupportSerialRead();
+    const session = supportSerialSessionRef.current;
+    const port = serialPortRef.current;
+    if (!port) return;
+
+    supportSerialReadRef.current = (async () => {
+      let loader: ESPLoader | null = null;
+      try {
+        // esptool's Transport opens the port itself, so it gets a closed
+        // one first -- the same close-then-reopen the flash flow does.
+        if (port.readable) await port.close().catch(() => undefined);
+
+        const transport = new Transport(port);
+        loader = new ESPLoader({
+          transport,
+          baudrate: 115200,
+          romBaudrate: 115200,
+          terminal: { clean() {}, writeLine() {}, write() {} },
+        });
+        // Two sync attempts: plenty for a board that answers, short enough
+        // that one that does not cannot hold anyone up.
+        await loader.connect('default_reset', 2);
+        if (supportSerialSessionRef.current !== session) return;
+        const mac = await loader.chip.readMac(loader);
+        if (supportSerialSessionRef.current === session) {
+          setSupportSerial(deriveSupportSerial(macStringToBytes(mac)));
+        }
+      } catch (error) {
+        // No serial, no drama: this read never fails anything else.
+        console.warn('Support serial unavailable:', error);
+      } finally {
+        // The sync sequence parks the chip in the ROM bootloader; send it
+        // back to running its firmware, exactly as Connect found it.
+        if (loader) await loader.hardReset().catch(() => undefined);
+      }
+    })();
+  };
+
+  const copySupportSerial = async () => {
+    if (!supportSerial) return;
+    try {
+      await navigator.clipboard.writeText(supportSerial);
+      setSupportSerialCopied(true);
+      // Short confirmation; focus never leaves the button.
+      window.setTimeout(() => setSupportSerialCopied(false), 1500);
+    } catch {
+      // Clipboard denied: the serial is on screen either way.
+    }
+  };
+
+  // Unplugged boards do not get to leave their serial behind: the browser
+  // names the port that died, and if it was ours the card goes with it.
+  useEffect(() => {
+    const serialBus = navigator.serial as unknown as EventTarget | undefined;
+    const onSerialDisconnect = (event: Event) => {
+      const gone = event.target;
+      if (serialPortRef.current && gone && gone !== serialPortRef.current) return;
+      // Superseded as well as cleared, so a read still in flight cannot
+      // bring the value back for a board that is no longer there.
+      supportSerialSessionRef.current += 1;
+      setSupportSerial(null);
+      setSupportSerialCopied(false);
+    };
+    serialBus?.addEventListener('disconnect', onSerialDisconnect);
+    return () => serialBus?.removeEventListener('disconnect', onSerialDisconnect);
+  }, []);
+
   const handleConnect = async () => {
     // The STM32 path is WebUSB, not Web Serial: the kit ships an ST-Link,
     // so this one click opens the device chooser and the probe client
@@ -463,6 +559,11 @@ export default function LandingHero() {
       serialPortRef.current = port;
       setIsConnected(true);
       setStatus(t('status.connected'));
+
+      // Support serial: read this board's factory MAC in the background.
+      setSupportSerial(null);
+      setSupportSerialCopied(false);
+      void startSupportSerialRead();
     } catch (error) {
       console.error('Connection failed:', error);
       setStatus(
@@ -482,6 +583,11 @@ export default function LandingHero() {
         await stlinkRef.current.close();
         stlinkRef.current = null;
       }
+      // One esptool session at a time: let any support-serial read finish
+      // before the port goes out from under it.
+      await settleSupportSerialRead();
+      setSupportSerial(null);
+      setSupportSerialCopied(false);
       if (serialPortRef.current?.readable) {
         await serialPortRef.current.close();
       }
@@ -511,6 +617,9 @@ export default function LandingHero() {
 
     try {
       setIsLogging(true);
+      // One esptool session at a time: a support-serial read owns the port
+      // until it is done, and its traffic is not log text.
+      await settleSupportSerialRead();
       const port = serialPortRef.current;
 
       // The flash hands this port to esptool, which gives it back
@@ -1081,6 +1190,10 @@ export default function LandingHero() {
         return;
       }
 
+      // One esptool session at a time: let any support-serial read finish
+      // before the port goes out from under it.
+      await settleSupportSerialRead();
+
       // Close the current connection
       if (serialPortRef.current.readable) {
         await serialPortRef.current.close();
@@ -1220,6 +1333,11 @@ export default function LandingHero() {
     setSelectedBoardVersion('');
     setSelectedFirmware('');
     setVerification(null);
+    // A different device is a different board: this one's serial is not
+    // that one's, and the read that produced it is settled, not raced.
+    setSupportSerial(null);
+    setSupportSerialCopied(false);
+    void settleSupportSerialRead();
     // The checkbox is hidden for devices that ship no firmware-only image, so
     // leaving it ticked from a previous device would quietly ask for a file
     // that does not exist.
@@ -1548,6 +1666,38 @@ export default function LandingHero() {
                     )}
                     <p className="text-sm font-medium leading-snug text-[var(--color-ink)]">{status}</p>
                   </div>
+
+                  {supportSerial && (
+                    <div className="mt-3 border-t border-[var(--color-hairline-light)] pt-2.5">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-[var(--color-muted-warm)]">
+                            Support serial
+                          </p>
+                          <p className="truncate font-data text-sm text-[var(--color-ink)]">
+                            {supportSerial}
+                          </p>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={copySupportSerial}
+                        >
+                          {supportSerialCopied ? (
+                            <>
+                              <Check className="mr-1 h-3.5 w-3.5" />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="mr-1 h-3.5 w-3.5" />
+                              Copy
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
 
                   {isFlashing && progress !== null && (
                     <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[var(--color-hairline-light)]">
