@@ -185,7 +185,7 @@ ok "churn night: validation + chain audit green on the synced tree"
 ok "churn night: support serial module survived the merge"
 [ "$(grep -c 'const yieldSupportSerialRead = async () => {' src/components/LandingHero.tsx)" = "1" ] ||
   die "support serial yield helper is not exactly once in LandingHero"
-[ "$(grep -c 'void startSupportSerialRead();' src/components/LandingHero.tsx)" = "1" ] ||
+[ "$(grep -A7 "setStatus(t('status.connected'));" src/components/LandingHero.tsx | grep -c 'void startSupportSerialRead();')" = "1" ] ||
   die "support serial read is not wired exactly once to Connect"
 [ "$(grep -c 'onClick={copySupportSerial}' src/components/LandingHero.tsx)" = "1" ] ||
   die "support serial Copy button is not exactly once in the status card"
