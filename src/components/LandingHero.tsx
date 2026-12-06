@@ -95,6 +95,8 @@ export default function LandingHero() {
   const [supportSerialCopied, setSupportSerialCopied] = useState(false);
   const supportSerialSessionRef = useRef(0);
   const supportSerialReadRef = useRef<Promise<void> | null>(null);
+  const supportSerialTransportRef = useRef<Transport | null>(null);
+  const supportSerialStartingRef = useRef(false);
   const [isChromiumBased, setIsChromiumBased] = useState(true);
   const [keepConfiguration, setKeepConfiguration] = useState(false);
   const [customAPName, setCustomAPName] = useState(false);
@@ -338,7 +340,6 @@ export default function LandingHero() {
   // scan can narrow itself down. Reuses the open port when there is one and
   // gives it back untouched; otherwise it borrows one and hands it back.
   const detectChip = async (): Promise<Chip | null> => {
-    await settleSupportSerialRead();
     const existing = serialPortRef.current;
     const port = existing ?? (await navigator.serial.requestPort());
 
@@ -354,6 +355,10 @@ export default function LandingHero() {
       // esptool needs the raw streams, so stop reading them first
       await stopSerialLogging();
     }
+
+    // One esptool session at a time: a support-serial read yields the port
+    // here and picks it back up in the finally below.
+    await yieldSupportSerialRead();
 
     const transport = new Transport(port);
     const loader = new ESPLoader({
@@ -372,6 +377,9 @@ export default function LandingHero() {
       } else {
         await transport.disconnect().catch(() => {});
       }
+      // The port is free again: if this board still has no serial to show,
+      // the read takes it back.
+      resumeSupportSerialRead();
     }
   };
 
@@ -453,34 +461,74 @@ export default function LandingHero() {
   };
 
   // Support serial (Bitzy): the factory MAC off the board we just opened,
-  // hashed into the identifier the support desk asks for. One esptool
-  // session at a time -- settle first, so a probe, a flash or a logging
-  // session can never overlap this read -- and always best effort: a board
-  // that will not answer gets no serial, and connecting and flashing carry
-  // on without it.
-  const settleSupportSerialRead = async () => {
+  // hashed into the identifier the support desk asks for. The read is a
+  // background nicety: it takes the port only while nothing else wants it,
+  // yields the instant another session does, and takes the port back once
+  // that session is done and this board still has no serial to show. It
+  // never delays a control, never overlaps a session, and never fails one:
+  // a board that will not answer gets no serial, and connecting, probing,
+  // flashing and logging carry on without it.
+  const yieldSupportSerialRead = async () => {
+    // Supersede first: every step the read takes next checks the session it
+    // was born in, so a yielded read stops before it can touch the port
+    // again -- it cannot reopen the port, read a byte, or write one.
     supportSerialSessionRef.current += 1;
-    const pending = supportSerialReadRef.current;
+    const transport = supportSerialTransportRef.current;
+    supportSerialTransportRef.current = null;
     supportSerialReadRef.current = null;
-    if (pending) await pending.catch(() => undefined);
+    // Closing the port under the read is the whole of the wait: never the
+    // read itself, so no control ever queues behind a board answering.
+    if (transport) await transport.disconnect().catch(() => undefined);
   };
 
   const startSupportSerialRead = async () => {
     // Only the miners carry one; every other device's flow is untouched.
     if (selectedDevice !== 'NerdMiner') return;
-    await settleSupportSerialRead();
+    // Claim the slot before the first await: two callers in the same tick
+    // (a probe and a flash finishing together, say) must not both open a
+    // session on the same port. The claim is released the moment the
+    // yield returns -- everything from there to the task assignment is
+    // synchronous, so no second caller can slip into the gap.
+    if (supportSerialStartingRef.current) return;
+    supportSerialStartingRef.current = true;
+    await yieldSupportSerialRead();
+    supportSerialStartingRef.current = false;
     const session = supportSerialSessionRef.current;
     const port = serialPortRef.current;
     if (!port) return;
 
-    supportSerialReadRef.current = (async () => {
+    const task = (async () => {
       let loader: ESPLoader | null = null;
       try {
         // esptool's Transport opens the port itself, so it gets a closed
         // one first -- the same close-then-reopen the flash flow does.
         if (port.readable) await port.close().catch(() => undefined);
+        // Yielded between that close and here: this read is no longer the
+        // session holding the port, so it stops before reopening it.
+        if (supportSerialSessionRef.current !== session) return;
 
         const transport = new Transport(port);
+        // Every step checks its session first. The guard is what makes
+        // yielding enough to hand the port over: even a read caught
+        // mid-connect cannot reopen the port once it has been superseded.
+        const alive = () => supportSerialSessionRef.current === session;
+        const open = transport.connect.bind(transport);
+        transport.connect = async (baud, serialOptions) => {
+          if (!alive()) throw new Error('support serial read yielded');
+          return open(baud, serialOptions);
+        };
+        const pull = transport.read.bind(transport);
+        transport.read = async (timeout, minData) => {
+          if (!alive()) throw new Error('support serial read yielded');
+          return pull(timeout, minData);
+        };
+        const push = transport.write.bind(transport);
+        transport.write = async (data) => {
+          if (!alive()) throw new Error('support serial read yielded');
+          return push(data);
+        };
+        supportSerialTransportRef.current = transport;
+
         loader = new ESPLoader({
           transport,
           baudrate: 115200,
@@ -496,14 +544,37 @@ export default function LandingHero() {
           setSupportSerial(deriveSupportSerial(macStringToBytes(mac)));
         }
       } catch (error) {
-        // No serial, no drama: this read never fails anything else.
-        console.warn('Support serial unavailable:', error);
+        // No serial, no drama: this read never fails anything else. Only a
+        // read that is still the current session reports anything, and it
+        // reports the message alone -- nothing about the board, and never
+        // its MAC, reaches the console.
+        if (supportSerialSessionRef.current === session) {
+          console.warn(
+            'Support serial unavailable:',
+            error instanceof Error ? error.message : String(error),
+          );
+        }
       } finally {
         // The sync sequence parks the chip in the ROM bootloader; send it
-        // back to running its firmware, exactly as Connect found it.
-        if (loader) await loader.hardReset().catch(() => undefined);
+        // back to running its firmware, exactly as Connect found it. A read
+        // that was yielded leaves the chip to whoever holds the port now.
+        if (loader && supportSerialSessionRef.current === session) {
+          await loader.hardReset().catch(() => undefined);
+        }
       }
     })();
+    supportSerialReadRef.current = task;
+  };
+
+  // The read takes the port back when whoever took it is done and this
+  // board still has no serial to show: a nicety rescheduling itself, never
+  // a session something else is using. The port and the read are live refs;
+  // the serial is the one value that must not already be on screen.
+  const resumeSupportSerialRead = () => {
+    if (supportSerial !== null) return;
+    if (supportSerialReadRef.current) return;
+    if (!serialPortRef.current) return;
+    void startSupportSerialRead();
   };
 
   const copySupportSerial = async () => {
@@ -583,9 +654,9 @@ export default function LandingHero() {
         await stlinkRef.current.close();
         stlinkRef.current = null;
       }
-      // One esptool session at a time: let any support-serial read finish
-      // before the port goes out from under it.
-      await settleSupportSerialRead();
+      // One esptool session at a time: any support-serial read yields the
+      // port before it goes out from under it.
+      await yieldSupportSerialRead();
       setSupportSerial(null);
       setSupportSerialCopied(false);
       if (serialPortRef.current?.readable) {
@@ -617,9 +688,9 @@ export default function LandingHero() {
 
     try {
       setIsLogging(true);
-      // One esptool session at a time: a support-serial read owns the port
-      // until it is done, and its traffic is not log text.
-      await settleSupportSerialRead();
+      // One esptool session at a time: a support-serial read yields the
+      // port here, and its traffic is not log text.
+      await yieldSupportSerialRead();
       const port = serialPortRef.current;
 
       // The flash hands this port to esptool, which gives it back
@@ -684,7 +755,7 @@ export default function LandingHero() {
     setIsLogging(false);
   };
 
-  const stopSerialLogging = async () => {
+  const stopSerialLogging = async (resumeAfter = false) => {
     try {
       // Cancelling the reader rejects the pipe it was feeding with
       // the cancel reason -- nothing at all by default -- so every
@@ -702,6 +773,10 @@ export default function LandingHero() {
       console.error('Error stopping serial logging:', error);
     } finally {
       setIsLogging(false);
+      // Only the monitor's own stop picks the read back up: the flows that
+      // stop it on the way to their own session yield the port themselves
+      // a moment later, and a read started here would race them to it.
+      if (resumeAfter) resumeSupportSerialRead();
     }
   };
 
@@ -1190,9 +1265,10 @@ export default function LandingHero() {
         return;
       }
 
-      // One esptool session at a time: let any support-serial read finish
-      // before the port goes out from under it.
-      await settleSupportSerialRead();
+      // One esptool session at a time: any support-serial read yields the
+      // port before the flash takes it, and the flash never waits on a
+      // board that will not answer.
+      await yieldSupportSerialRead();
 
       // Close the current connection
       if (serialPortRef.current.readable) {
@@ -1320,6 +1396,9 @@ export default function LandingHero() {
       );
     } finally {
       setIsFlashing(false);
+      // The port is free again: if the flash interrupted a read and this
+      // board still has no serial to show, it takes the port back.
+      resumeSupportSerialRead();
     }
   };
 
@@ -1333,11 +1412,6 @@ export default function LandingHero() {
     setSelectedBoardVersion('');
     setSelectedFirmware('');
     setVerification(null);
-    // A different device is a different board: this one's serial is not
-    // that one's, and the read that produced it is settled, not raced.
-    setSupportSerial(null);
-    setSupportSerialCopied(false);
-    void settleSupportSerialRead();
     // The checkbox is hidden for devices that ship no firmware-only image, so
     // leaving it ticked from a previous device would quietly ask for a file
     // that does not exist.
@@ -1630,7 +1704,7 @@ export default function LandingHero() {
               <div className="flex gap-2">
                 <Button
                   className="flex-1"
-                  onClick={isLogging ? stopSerialLogging : startSerialLogging}
+                  onClick={() => (isLogging ? stopSerialLogging(true) : startSerialLogging())}
                   disabled={!isConnected || isFlashing}
                 >
                   {isLogging ? t('hero.stopLogging') : t('hero.startLogging')}

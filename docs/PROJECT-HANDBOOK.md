@@ -683,16 +683,21 @@ Condensed, so you know *why* things are the way they are:
     hex characters — computed in the browser (`src/lib/bitzy/supportSerial.ts`,
     fork-owned, its own SHA-256 so nothing reaches for WebCrypto or the
     network) and never sent, logged or stored anywhere. The read runs in
-    the background after Connect, settles before any other esptool session
-    takes the port, hard-resets the chip afterwards, and is cleared on
-    disconnect, device change and unplug so a dead board's serial can
-    never outlive it. Same month, the fresh-land test caught three
-    `patch_hero_light` chains anchored on the *swept* word-mark while the
-    sweep runs last — a pristine upstream file failed validation on first
-    apply — so chains now anchor on upstream's own spelling and pristine
-    upstream plus the patcher reproduces the shipped `LandingHero.tsx`
-    byte for byte. The mirror harness asserts the module survives the
-    sync, each hook lands exactly once, and a replay changes nothing.
+    the background after Connect, yields the port the instant any other
+    esptool session wants it — probe, flash, logging — so no control ever
+    waits on it (a board that never answers is cut off in milliseconds,
+    not its full sync timeout), takes the port back when that session is
+    done, stays on screen for the whole connection — through flashing,
+    the expected reboot, logging start/stop and every selection change —
+    and is cleared only by Disconnect or an unplug, so a dead board's
+    serial can never outlive it. Same month, the fresh-land test caught
+    three `patch_hero_light` chains anchored on the *swept* word-mark
+    while the sweep runs last — a pristine upstream file failed
+    validation on first apply — so chains now anchor on upstream's own
+    spelling and pristine upstream plus the patcher reproduces the
+    shipped `LandingHero.tsx` byte for byte. The mirror harness asserts
+    the module survives the sync, each hook lands exactly once, and a
+    replay changes nothing.
 
 ---
 

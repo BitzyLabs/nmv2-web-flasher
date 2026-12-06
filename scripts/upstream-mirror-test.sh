@@ -183,8 +183,8 @@ ok "churn night: validation + chain audit green on the synced tree"
 [ -s src/lib/bitzy/supportSerial.ts ] ||
   die "supportSerial.ts lost through the sync (fork-owned path)"
 ok "churn night: support serial module survived the merge"
-[ "$(grep -c 'const settleSupportSerialRead = async () => {' src/components/LandingHero.tsx)" = "1" ] ||
-  die "support serial settle helper is not exactly once in LandingHero"
+[ "$(grep -c 'const yieldSupportSerialRead = async () => {' src/components/LandingHero.tsx)" = "1" ] ||
+  die "support serial yield helper is not exactly once in LandingHero"
 [ "$(grep -c 'void startSupportSerialRead();' src/components/LandingHero.tsx)" = "1" ] ||
   die "support serial read is not wired exactly once to Connect"
 [ "$(grep -c 'onClick={copySupportSerial}' src/components/LandingHero.tsx)" = "1" ] ||

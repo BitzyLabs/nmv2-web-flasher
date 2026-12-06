@@ -49,7 +49,9 @@ export const deriveSupportSerial = (rawMac: Uint8Array): string => {
 export const macStringToBytes = (mac: string): Uint8Array => {
   const parts = mac.trim().split(/[:\-.]/);
   if (parts.length !== 6 || parts.some((p) => !/^[0-9a-fA-F]{2}$/.test(p))) {
-    throw new Error(`not a MAC address: ${mac}`);
+    // The input itself never appears in the message: a throw here lands in
+    // a console, and the raw MAC does not go to the console.
+    throw new Error('not a MAC address');
   }
   return new Uint8Array(parts.map((p) => parseInt(p, 16)));
 };
