@@ -255,8 +255,9 @@ Notable groups:
 
 - zero old-brand traces (`bitronics`, `-bitronics`, old URLs, PNG XMP);
 - the store's scheme tokens (`--color-bitzy: #DC143C`, warm ground, etc.);
-- **`:root` carries the store's light scheme, `.dark` carries the warm dark
-  scheme with brand tokens flipped** — both judged block-by-block by regex;
+- **`:root` carries the store's light scheme, `.dark` carries the store's
+  own dark scheme with brand tokens flipped** — both judged block-by-block
+  by regex;
 - the header bar reads `var(--color-bar)`, the canvas/gradient read tokens,
   the select pins read `var(--color-panel)` / `var(--color-hairline-light)`;
 - **no `bg-white` remains** in the eight themed files (it's the one spelling
@@ -325,18 +326,29 @@ them is what `validate()` is built to enforce.
   fork-owned `ClientThemeWrapper.tsx`. It adds `class="light"` or
   `class="dark"` to `<html>` and sets `colorScheme` natively.
 - **Tokens** (in `@theme`, i.e. the light defaults; overridden inside
-  `.dark` which lives in `@layer base` and therefore wins):
+  `.dark` which lives in `@layer base` and therefore wins). Both halves are
+  bitzystore's own variables — light from `:root`, dark from
+  `html[data-workspace-area="store"][data-ui-theme="dark"]` — so the two
+  sites are one scheme rather than two takes on the same red:
 
   | Token | Light | Dark |
   |---|---|---|
-  | `--color-band-light` (the canvas/hero ground) | `#F7F6F3` | `#1C1A16` |
-  | `--color-panel` (cards, modals, drawer, footer, menu) | `#FFFFFF` | `#24211C` |
-  | `--color-bar` (the fixed header) | `rgba(255,255,255,0.85)` | `rgba(36,33,28,0.85)` |
-  | `--color-hero-lift` (gradient top) | `#FFFFFF` | `#2B2823` |
-  | `--color-ink` | `#222222` | `#F1EEE7` |
-  | `--color-muted-warm` | `#6D6A64` | `#A6A093` |
-  | `--color-hairline-light` | `#E7E4DE` | `#3A362E` |
+  | `--color-band-light` (the canvas/hero ground) | `#F7F6F3` | `#191a1d` |
+  | `--color-panel` (cards, modals, drawer, footer, menu) | `#FFFFFF` | `#222428` |
+  | `--color-bar` (the fixed header) | `rgba(255,255,255,0.85)` | `rgba(30,32,35,0.96)` |
+  | `--color-hero-lift` (gradient top) | `#FFFFFF` | `#282a2e` |
+  | `--color-ink` | `#222222` | `#f4f0ef` |
+  | `--color-muted-warm` | `#6D6A64` | `#c6bdc0` |
+  | `--color-hairline-light` | `#E7E4DE` | `#414247` |
+  | `--color-hairline` (dark chrome, both themes) | `#414247` | `#414247` |
   | crimson `--color-bitzy` / `--primary` / `--ring` | `#DC143C` / `348 83.33% 47.06%` (same in dark) | |
+
+  The shadcn half of `.dark` follows the same store values: ground
+  `225 7.4% 10.6%` (`#191a1d`), panels `220 8.1% 14.5%` (`#222428`),
+  text `12 18.5% 94.7%` (`#f4f0ef`), hairline `230 4.4% 26.7%`
+  (`#414247`), and `--accent` is the store's `--contrast-bg`
+  `338.9 31.6% 22.9%` (`#4d2835`) — the crimson-tinted fill it gives an
+  active control, which is how this house spends its accent.
 
 - **`:root` is byte-identical to the light scheme the old forced-dark build
   rendered** — the light page did not move a pixel when themes shipped.
@@ -630,7 +642,9 @@ Condensed, so you know *why* things are the way they are:
    don't trigger workflows). Fixed with the `workflow_run` trigger (§10).
 6. **Theme modes shipped as a fully-patched, audited, idempotent extension**
    (`84b7490`) — light default, persistence, dark palette tuned warm to sit
-   beside the crimson, terminal untouched. Followed by the phone poster +
+   beside the crimson, terminal untouched. The warm half was later replaced
+   with the store's own cool `data-ui-theme="dark"` values (§7), because the
+   two sites side by side read as two houses. Followed by the phone poster +
    hamburger (`34ade44`), owner-approved copy included.
 7. **STM32 = WebUSB/ST-Link only** is a product decision, not an omission.
    The mobile gate exists for the same reason: the browser APIs this thing
