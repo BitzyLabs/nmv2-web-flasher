@@ -55,7 +55,7 @@ export default function MobileGate() {
       role="dialog"
       aria-modal="true"
       aria-label="The flasher needs a PC"
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-[#1C1A16] px-6 text-center"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-[#191a1d] px-6 text-center"
     >
       {/* The canvas the page paints, re-staged for the poster: the same
           tile as texture, the same two crimson radials as warmth. Both
@@ -83,12 +83,12 @@ export default function MobileGate() {
           alt="Bitzy Labs"
           className="h-7 w-auto object-contain"
         />
-        <p className="font-data mt-8 text-3xl font-bold leading-tight tracking-wider text-[#F1EEE7] sm:text-4xl">
+        <p className="font-data mt-8 text-3xl font-bold leading-tight tracking-wider text-[#f4f0ef] sm:text-4xl">
           THIS FLASHER
           <br />
           NEEDS A PC<span className="animate-pulse text-[#DC143C]">_</span>
         </p>
-        <p className="mt-4 max-w-sm text-sm leading-relaxed text-[#A6A093]">
+        <p className="mt-4 max-w-sm text-sm leading-relaxed text-[#c6bdc0]">
           Your phone is a lovely camera, but it's a terrible flasher. Open me on a desktop browser
           and we will have your boards blinking in seconds.
         </p>
@@ -108,7 +108,7 @@ export default function MobileGate() {
             sessionStorage.setItem(DISMISS_KEY, '1');
             setDismissed(true);
           }}
-          className="mt-6 text-xs text-[#A6A093] underline underline-offset-4 transition-colors hover:text-[#F1EEE7]"
+          className="mt-6 text-xs text-[#c6bdc0] underline underline-offset-4 transition-colors hover:text-[#f4f0ef]"
         >
           or browse anyway
         </button>

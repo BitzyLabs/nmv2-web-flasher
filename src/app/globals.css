@@ -116,7 +116,7 @@
   --color-surface: #222222;        /* cards */
   --color-chrome: #222222;         /* the dark chrome: panels and pickers */
   --color-chrome-light: #3A3A3A;
-  --color-hairline: #2A2A2E;
+  --color-hairline: #414247;
   --color-muted-ink: #8A8A8F;
   --color-muted-warm: #6D6A64;   /* muted text on a light surface */
   /* Outcomes: a check that passed, a step that failed. The green is the
@@ -249,49 +249,50 @@
   }
 
   .dark {
-    /* Bitzy's dark half: the same house one step down. The ground
-       goes warm near-black, panels lift a step off it, text warms to
-       off-white, crimson does not move. The brand tokens flip with
-       the shadcn ones -- their names keep their light meaning (the
-       @theme block defines them there; this block lives in @layer
-       base, which wins) -- so a component reading a var follows the
-       class on <html> with no change of its own. The terminal keeps
-       its black; it always did, theme or no theme. */
-    --background: 40 12% 9.8%;
-    --foreground: 42 26.3% 92.5%;
+    /* Bitzy's dark half: the store's own, one step down. The ground
+       is the store's cool #191a1d, panels lift to its #222428,
+       text is its off-white #f4f0ef, crimson does not move. The
+       brand tokens flip with the shadcn ones -- their names keep
+       their light meaning (the @theme block defines them there;
+       this block lives in @layer base, which wins) -- so a
+       component reading a var follows the class on <html> with no
+       change of its own. The terminal keeps its black; it always
+       did, theme or no theme. */
+    --background: 225 7.4% 10.6%;
+    --foreground: 12 18.5% 94.7%;
 
-    --card: 37.5 12.5% 12.5%;
-    --card-foreground: 42 26.3% 92.5%;
+    --card: 220 8.1% 14.5%;
+    --card-foreground: 12 18.5% 94.7%;
 
-    --popover: 37.5 12.5% 12.5%;
-    --popover-foreground: 42 26.3% 92.5%;
+    --popover: 220 8.1% 14.5%;
+    --popover-foreground: 12 18.5% 94.7%;
 
     --primary: 348 83.33% 47.06%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 40 10.8% 16.3%;
-    --secondary-foreground: 42 26.3% 92.5%;
+    --secondary: 220 7% 16.9%;
+    --secondary-foreground: 12 18.5% 94.7%;
 
-    --muted: 37.5 14.3% 11%;
-    --muted-foreground: 41 9.6% 61.4%;
+    --muted: 220 7% 16.9%;
+    --muted-foreground: 340 7.3% 75.9%;
 
-    --accent: 40 10.8% 16.3%;
-    --accent-foreground: 42 26.3% 92.5%;
+    --accent: 338.9 31.6% 22.9%;
+    --accent-foreground: 12 18.5% 94.7%;
 
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 40 11.5% 20.4%;
-    --input: 40 11.5% 20.4%;
+    --border: 230 4.4% 26.7%;
+    --input: 230 4.4% 26.7%;
     --ring: 348 83.33% 47.06%;
 
-    --color-ink: #F1EEE7;
-    --color-muted-warm: #A6A093;
-    --color-hairline-light: #3A362E;
-    --color-band-light: #1C1A16;
-    --color-panel: #24211C;
-    --color-bar: rgba(36, 33, 28, 0.85);
-    --color-hero-lift: #2B2823;
+    --color-ink: #f4f0ef;
+    --color-muted-warm: #c6bdc0;
+    --color-hairline-light: #414247;
+    --color-band-light: #191a1d;
+    --color-panel: #222428;
+    --color-bar: rgba(30, 32, 35, 0.96);
+    --color-hero-lift: #282a2e;
   }
 }
 

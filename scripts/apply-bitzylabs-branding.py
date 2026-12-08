@@ -80,6 +80,19 @@ STORE_INK = "#222222"  # Bitzy Dark Grey
 STORE_LINE = "#E7E4DE"
 STORE_MUTED = "#6D6A64"
 
+# The store's dark half, from the same stylesheet
+# (html[data-workspace-area="store"][data-ui-theme="dark"]). It is cool
+# blue-grey, not the warm brown this flasher's dark theme used to take:
+# one house, one scheme, in both directions. Every value below is a
+# --custom-property the store itself ships; nothing here is mixed.
+STORE_DARK_BG = "#191a1d"  # --bg: the ground
+STORE_DARK_CARD = "#222428"  # --card: panels on it
+STORE_DARK_BG2 = "#282a2e"  # --bg-2: a step up from the ground
+STORE_DARK_LINE = "#414247"  # --line: hairlines
+STORE_DARK_INK = "#f4f0ef"  # --ink: text
+STORE_DARK_MUTED = "#c6bdc0"  # --muted: quiet text
+STORE_DARK_FLOAT = "rgba(30, 32, 35, 0.96)"  # --floating: the fixed bar
+
 SITE = "https://www.bitzylabs.au"
 DOMAIN = "flasher.bitzylabs.au"
 BRAND = "Bitzy Labs"
@@ -1378,6 +1391,10 @@ def patch_palette() -> None:
         ("--color-ink: #1D1D1F;", f"--color-ink: {STORE_INK};"),
         ("--color-band-light: #FAFAFA;", f"--color-band-light: {STORE_BG};"),
         ("--color-hairline-light: #E2E0DA;", f"--color-hairline-light: {STORE_LINE};"),
+        # The dark chrome's own hairline: upstream's near-invisible grey
+        # goes to the store's --line, which is what a hairline reads as
+        # on the store's dark panels.
+        ("--color-hairline: #2A2A2E;", f"--color-hairline: {STORE_DARK_LINE};"),
     ):
         changed |= replace_once(path, old, new)
     # Comment only: chrome now names the panels and pickers, because the
@@ -1527,9 +1544,9 @@ def patch_theme_schemes() -> None:
     the two shadcn blocks have to mean what they say again: :root carries
     the store's light scheme -- the default, and the exact bytes the
     forced build used to render, so the light page does not move by a
-    pixel -- and .dark carries a warm dark one built from the same
-    family: warm near-black ground, panels lifted one step off it, warm
-    off-white text, crimson unchanged.
+    pixel -- and .dark carries the store's own dark half, read straight
+    off bitzystore's styles.css: the cool blue-grey ground #191a1d,
+    panels on it at #222428, off-white text, crimson unchanged.
 
     Two orderings matter. This function runs straight after the palette,
     because the anchor for the .dark trade is the block the palette has
@@ -1595,17 +1612,18 @@ def patch_theme_schemes() -> None:
 
     # The .dark block as one piece. Its old bytes are what the palette's
     # loop leaves behind -- upstream's comments still inside, store light
-    # values under them -- and the trade lands the dark scheme plus the
-    # brand token flips. Every dark value here avoids the anchors
+    # values under them -- and the trade lands the store's dark half plus
+    # the brand token flips. Every dark value here avoids the anchors
     # patch_palette keys on (its upstream dark forms), so the two passes
     # stay idempotent together whichever order a tree meets them in.
     changed = replace_if_present(path, DARK_BLOCK_LIGHT, DARK_BLOCK_DARK)
-    note(changed, "globals.css: .dark -> the warm dark scheme, brand tokens flipped")
+    note(changed, "globals.css: .dark -> the store's dark scheme, brand tokens flipped")
 
 
 # The .dark block as the palette leaves it -- upstream's comments, the
-# store's light values -- and what it becomes: the dark half of the same
-# house. Kept as constants so the trade has one definition of each.
+# store's light values -- and what it becomes: the store's dark half,
+# from the same styles.css the light half came from. Kept as constants
+# so the trade has one definition of each.
 DARK_BLOCK_LIGHT = (
     "  .dark {\n"
     "    /* --background: 222.2 84% 4.9%; */\n"
@@ -1642,49 +1660,53 @@ DARK_BLOCK_LIGHT = (
 )
 DARK_BLOCK_DARK = (
     "  .dark {\n"
-    "    /* Bitzy's dark half: the same house one step down. The ground\n"
-    "       goes warm near-black, panels lift a step off it, text warms to\n"
-    "       off-white, crimson does not move. The brand tokens flip with\n"
-    "       the shadcn ones -- their names keep their light meaning (the\n"
-    "       @theme block defines them there; this block lives in @layer\n"
-    "       base, which wins) -- so a component reading a var follows the\n"
-    "       class on <html> with no change of its own. The terminal keeps\n"
-    "       its black; it always did, theme or no theme. */\n"
-    "    --background: 40 12% 9.8%;\n"
-    "    --foreground: 42 26.3% 92.5%;\n"
+    "    /* Bitzy's dark half: the store's own, one step down. The ground\n"
+    "       is the store's cool #191a1d, panels lift to its #222428,\n"
+    "       text is its off-white #f4f0ef, crimson does not move. The\n"
+    "       brand tokens flip with the shadcn ones -- their names keep\n"
+    "       their light meaning (the @theme block defines them there;\n"
+    "       this block lives in @layer base, which wins) -- so a\n"
+    "       component reading a var follows the class on <html> with no\n"
+    "       change of its own. The terminal keeps its black; it always\n"
+    "       did, theme or no theme. */\n"
+    "    --background: 225 7.4% 10.6%;\n"
+    "    --foreground: 12 18.5% 94.7%;\n"
     "\n"
-    "    --card: 37.5 12.5% 12.5%;\n"
-    "    --card-foreground: 42 26.3% 92.5%;\n"
+    "    --card: 220 8.1% 14.5%;\n"
+    "    --card-foreground: 12 18.5% 94.7%;\n"
     "\n"
-    "    --popover: 37.5 12.5% 12.5%;\n"
-    "    --popover-foreground: 42 26.3% 92.5%;\n"
+    "    --popover: 220 8.1% 14.5%;\n"
+    "    --popover-foreground: 12 18.5% 94.7%;\n"
     "\n"
     "    --primary: 348 83.33% 47.06%;\n"
     "    --primary-foreground: 0 0% 100%;\n"
     "\n"
-    "    --secondary: 40 10.8% 16.3%;\n"
-    "    --secondary-foreground: 42 26.3% 92.5%;\n"
+    "    --secondary: 220 7% 16.9%;\n"
+    "    --secondary-foreground: 12 18.5% 94.7%;\n"
     "\n"
-    "    --muted: 37.5 14.3% 11%;\n"
-    "    --muted-foreground: 41 9.6% 61.4%;\n"
+    "    --muted: 220 7% 16.9%;\n"
+    "    --muted-foreground: 340 7.3% 75.9%;\n"
     "\n"
-    "    --accent: 40 10.8% 16.3%;\n"
-    "    --accent-foreground: 42 26.3% 92.5%;\n"
+    # --accent is the store's --contrast-bg (#4d2835): the fill it gives
+    # a control that is active or hovered. A crimson-tinted fill, which
+    # is how the store spends its accent -- a hit, not a background.
+    "    --accent: 338.9 31.6% 22.9%;\n"
+    "    --accent-foreground: 12 18.5% 94.7%;\n"
     "\n"
     "    --destructive: 0 84.2% 60.2%;\n"
     "    --destructive-foreground: 210 40% 98%;\n"
     "\n"
-    "    --border: 40 11.5% 20.4%;\n"
-    "    --input: 40 11.5% 20.4%;\n"
+    "    --border: 230 4.4% 26.7%;\n"
+    "    --input: 230 4.4% 26.7%;\n"
     "    --ring: 348 83.33% 47.06%;\n"
     "\n"
-    "    --color-ink: #F1EEE7;\n"
-    "    --color-muted-warm: #A6A093;\n"
-    "    --color-hairline-light: #3A362E;\n"
-    "    --color-band-light: #1C1A16;\n"
-    "    --color-panel: #24211C;\n"
-    "    --color-bar: rgba(36, 33, 28, 0.85);\n"
-    "    --color-hero-lift: #2B2823;\n"
+    f"    --color-ink: {STORE_DARK_INK};\n"
+    f"    --color-muted-warm: {STORE_DARK_MUTED};\n"
+    f"    --color-hairline-light: {STORE_DARK_LINE};\n"
+    f"    --color-band-light: {STORE_DARK_BG};\n"
+    f"    --color-panel: {STORE_DARK_CARD};\n"
+    f"    --color-bar: {STORE_DARK_FLOAT};\n"
+    f"    --color-hero-lift: {STORE_DARK_BG2};\n"
     "  }"
 )
 
@@ -4361,6 +4383,7 @@ def validate() -> None:
         (f"--color-hairline-light: {STORE_LINE};", "the store's line"),
         (f"--color-muted-warm: {STORE_MUTED};", "muted text for light surfaces"),
         (f"--color-chrome: {STORE_INK};", "the dark chrome on the store's ink"),
+        (f"--color-hairline: {STORE_DARK_LINE};", "the dark chrome's hairline, the store's"),
         ("--primary: 348 83.33% 47.06%;", "the crimson CTA, exact"),
         ("    --ring: 348 83.33% 47.06%;", "the crimson focus ring, exact"),
         ("background-color: var(--color-bar)", "the bar's ground, which follows the theme"),
@@ -4392,6 +4415,8 @@ def validate() -> None:
     ):
         if needle not in css:
             problems.append(f"globals.css: {needle!r} missing ({what})")
+    if "--color-hairline: #2A2A2E;" in css:
+        problems.append("globals.css: the dark chrome's hairline is still upstream's grey")
     if "#0e0e13" in css:
         problems.append("globals.css: the old black gradient is still defined")
     if "#0f0f13" in css:
@@ -4426,10 +4451,10 @@ def validate() -> None:
     # Two schemes now, and each block must mean what its selector says:
     # :root carries the store's light one -- the default the reader lands
     # on, and the exact bytes the forced-dark build used to render, so
-    # the light page does not move -- and .dark carries the warm dark
-    # one, brand tokens flipped in the same block. A fresh sync dresses
-    # .dark in upstream's dark values again, so both halves are judged on
-    # what they carry and on what they must not.
+    # the light page does not move -- and .dark carries the store's own
+    # dark half, brand tokens flipped in the same block. A fresh sync
+    # dresses .dark in upstream's dark values again, so both halves are
+    # judged on what they carry and on what they must not.
     for name, sel, needles, gone in (
         (
             ":root",
@@ -4448,17 +4473,30 @@ def validate() -> None:
             ".dark",
             r"\.dark \{(.*?)\n  \}",
             (
-                ("--background: 40 12% 9.8%;", "the warm near-black ground"),
-                ("--foreground: 42 26.3% 92.5%;", "warm off-white text"),
-                ("--card: 37.5 12.5% 12.5%;", "panels lifted off the ground"),
-                ("--border: 40 11.5% 20.4%;", "the dark half's hairline"),
+                ("--background: 225 7.4% 10.6%;", "the store's dark ground"),
+                ("--foreground: 12 18.5% 94.7%;", "the store's dark ink"),
+                ("--card: 220 8.1% 14.5%;", "panels lifted off the ground"),
+                ("--border: 230 4.4% 26.7%;", "the dark half's hairline"),
+                ("--accent: 338.9 31.6% 22.9%;", "the store's active-control fill"),
                 ("--primary: 348 83.33% 47.06%;", "crimson, unchanged in the dark"),
-                ("--color-ink: #F1EEE7;", "the brand ink, flipped"),
-                ("--color-band-light: #1C1A16;", "the brand ground, flipped"),
-                ("--color-panel: #24211C;", "the brand panel, flipped"),
-                ("--color-bar: rgba(36, 33, 28, 0.85);", "the bar's dark ground"),
+                (f"--color-ink: {STORE_DARK_INK};", "the brand ink, flipped"),
+                (f"--color-band-light: {STORE_DARK_BG};", "the brand ground, flipped"),
+                (f"--color-panel: {STORE_DARK_CARD};", "the brand panel, flipped"),
+                (f"--color-bar: {STORE_DARK_FLOAT};", "the bar's dark ground"),
+                (f"--color-hero-lift: {STORE_DARK_BG2};", "the band's lift, dark side"),
             ),
-            ("0 84% 4.9%", "217.2 32.6% 17.5%", "--background: 0 0% 100%;"),
+            (
+                "0 84% 4.9%",
+                "217.2 32.6% 17.5%",
+                "--background: 0 0% 100%;",
+                # The warm half this scheme replaced, kept out by name so
+                # a half-merged tree cannot pass for the store's dark.
+                "40 12% 9.8%",
+                "42 26.3% 92.5%",
+                "#F1EEE7",
+                "#1C1A16",
+                "#24211C",
+            ),
         ),
     ):
         match = re.search(sel, css, re.S)
