@@ -2566,6 +2566,434 @@ def patch_kicker_dash() -> None:
     note(changed, "kicker: a tilde-opening tagline drops the house dash")
 
 
+def patch_support_serial() -> None:
+    """Show the connected NerdMiner's support serial beside its status.
+
+    The serial itself is derived in src/lib/bitzy/supportSerial.ts --
+    fork-owned, so the merge carries it untouched -- and this chain is the
+    wiring: read in the background once Connect succeeds, yielded the
+    instant any other session wants the port (probe, flash, logging) and
+    taken back when that session is done, kept on screen for the whole
+    connection, cleared only by Disconnect or an unplug, and printed in
+    the status card with a Copy button. Only the NerdMiner reads one;
+    every other device's flow is untouched.
+
+    Fifteen exact-text anchors, because the feature touches fifteen
+    places and none of them can drift quietly: the read must never
+    overlap another esptool session, and it must never hold one up
+    either -- an anchor upstream moved is a change to look at, and this
+    chain fails loudly on it.
+    """
+    path = ROOT / "src" / "components" / "LandingHero.tsx"
+    changed = False
+
+    # The two icons the Copy button swaps between.
+    changed |= replace_once(
+        path,
+        "  Loader2,\n"
+        "  CheckCircle2,\n"
+        "  AlertTriangle,\n"
+        "} from 'lucide-react';",
+        "  Loader2,\n"
+        "  CheckCircle2,\n"
+        "  AlertTriangle,\n"
+        "  Check,\n"
+        "  Copy,\n"
+        "} from 'lucide-react';",
+    )
+
+    # The derivation lives in the fork's own lib; the import hangs off
+    # the other bitzy import so the merge cannot separate them silently.
+    changed |= replace_once(
+        path,
+        "import { isDevBoard, isStm32 } from '@/lib/bitzy/devboards';",
+        "import { isDevBoard, isStm32 } from '@/lib/bitzy/devboards';\n"
+        "import { deriveSupportSerial, macStringToBytes } from '@/lib/bitzy/supportSerial';",
+    )
+
+    # State and the refs that make the read yield-able, resumable and
+    # single-flighted.
+    changed |= replace_once(
+        path,
+        "  const [verification, setVerification] = useState<{\n"
+        "    digest: string;\n"
+        "    upstream: { repo: string; asset: string } | null;\n"
+        "  } | null>(null);",
+        "  const [verification, setVerification] = useState<{\n"
+        "    digest: string;\n"
+        "    upstream: { repo: string; asset: string } | null;\n"
+        "  } | null>(null);\n"
+        "\n"
+        "  // Support serial (Bitzy): the connected board's factory MAC, hashed into\n"
+        "  // the identifier the support desk asks for. Read in the background once\n"
+        "  // Connect succeeds -- best effort, one esptool session at a time, and\n"
+        "  // never in the way of connecting or flashing.\n"
+        "  const [supportSerial, setSupportSerial] = useState<string | null>(null);\n"
+        "  const [supportSerialCopied, setSupportSerialCopied] = useState(false);\n"
+        "  const supportSerialSessionRef = useRef(0);\n"
+        "  const supportSerialReadRef = useRef<Promise<void> | null>(null);\n"
+        "  const supportSerialTransportRef = useRef<Transport | null>(null);\n"
+        "  const supportSerialStartingRef = useRef(false);",
+    )
+
+    # The read itself, its yield helper, the resume that takes the port
+    # back, the Copy handler and the unplug listener -- stacked on the way
+    # into handleConnect, which is where the port first becomes ours.
+    changed |= replace_once(
+        path,
+        "  const handleConnect = async () => {",
+        "  // Support serial (Bitzy): the factory MAC off the board we just opened,\n"
+        "  // hashed into the identifier the support desk asks for. The read is a\n"
+        "  // background nicety: it takes the port only while nothing else wants it,\n"
+        "  // yields the instant another session does, and takes the port back once\n"
+        "  // that session is done and this board still has no serial to show. It\n"
+        "  // never delays a control, never overlaps a session, and never fails one:\n"
+        "  // a board that will not answer gets no serial, and connecting, probing,\n"
+        "  // flashing and logging carry on without it.\n"
+        "  const yieldSupportSerialRead = async () => {\n"
+        "    // Supersede first: every step the read takes next checks the session it\n"
+        "    // was born in, so a yielded read stops before it can touch the port\n"
+        "    // again -- it cannot reopen the port, read a byte, or write one.\n"
+        "    supportSerialSessionRef.current += 1;\n"
+        "    const transport = supportSerialTransportRef.current;\n"
+        "    supportSerialTransportRef.current = null;\n"
+        "    supportSerialReadRef.current = null;\n"
+        "    // Closing the port under the read is the whole of the wait: never the\n"
+        "    // read itself, so no control ever queues behind a board answering.\n"
+        "    if (transport) await transport.disconnect().catch(() => undefined);\n"
+        "  };\n"
+        "\n"
+        "  const startSupportSerialRead = async () => {\n"
+        "    // Only the miners carry one; every other device's flow is untouched.\n"
+        "    if (selectedDevice !== 'NerdMiner') return;\n"
+        "    // Claim the slot before the first await: two callers in the same tick\n"
+        "    // (a probe and a flash finishing together, say) must not both open a\n"
+        "    // session on the same port. The claim is released the moment the\n"
+        "    // yield returns -- everything from there to the task assignment is\n"
+        "    // synchronous, so no second caller can slip into the gap.\n"
+        "    if (supportSerialStartingRef.current) return;\n"
+        "    supportSerialStartingRef.current = true;\n"
+        "    await yieldSupportSerialRead();\n"
+        "    supportSerialStartingRef.current = false;\n"
+        "    const session = supportSerialSessionRef.current;\n"
+        "    const port = serialPortRef.current;\n"
+        "    if (!port) return;\n"
+        "\n"
+        "    const task = (async () => {\n"
+        "      let loader: ESPLoader | null = null;\n"
+        "      try {\n"
+        "        // esptool's Transport opens the port itself, so it gets a closed\n"
+        "        // one first -- the same close-then-reopen the flash flow does.\n"
+        "        if (port.readable) await port.close().catch(() => undefined);\n"
+        "        // Yielded between that close and here: this read is no longer the\n"
+        "        // session holding the port, so it stops before reopening it.\n"
+        "        if (supportSerialSessionRef.current !== session) return;\n"
+        "\n"
+        "        const transport = new Transport(port);\n"
+        "        // Every step checks its session first. The guard is what makes\n"
+        "        // yielding enough to hand the port over: even a read caught\n"
+        "        // mid-connect cannot reopen the port once it has been superseded.\n"
+        "        const alive = () => supportSerialSessionRef.current === session;\n"
+        "        const open = transport.connect.bind(transport);\n"
+        "        transport.connect = async (baud, serialOptions) => {\n"
+        "          if (!alive()) throw new Error('support serial read yielded');\n"
+        "          return open(baud, serialOptions);\n"
+        "        };\n"
+        "        const pull = transport.read.bind(transport);\n"
+        "        transport.read = async (timeout, minData) => {\n"
+        "          if (!alive()) throw new Error('support serial read yielded');\n"
+        "          return pull(timeout, minData);\n"
+        "        };\n"
+        "        const push = transport.write.bind(transport);\n"
+        "        transport.write = async (data) => {\n"
+        "          if (!alive()) throw new Error('support serial read yielded');\n"
+        "          return push(data);\n"
+        "        };\n"
+        "        supportSerialTransportRef.current = transport;\n"
+        "\n"
+        "        loader = new ESPLoader({\n"
+        "          transport,\n"
+        "          baudrate: 115200,\n"
+        "          romBaudrate: 115200,\n"
+        "          terminal: { clean() {}, writeLine() {}, write() {} },\n"
+        "        });\n"
+        "        // Two sync attempts: plenty for a board that answers, short enough\n"
+        "        // that one that does not cannot hold anyone up.\n"
+        "        await loader.connect('default_reset', 2);\n"
+        "        if (supportSerialSessionRef.current !== session) return;\n"
+        "        const mac = await loader.chip.readMac(loader);\n"
+        "        if (supportSerialSessionRef.current === session) {\n"
+        "          setSupportSerial(deriveSupportSerial(macStringToBytes(mac)));\n"
+        "        }\n"
+        "      } catch (error) {\n"
+        "        // No serial, no drama: this read never fails anything else. Only a\n"
+        "        // read that is still the current session reports anything, and it\n"
+        "        // reports the message alone -- nothing about the board, and never\n"
+        "        // its MAC, reaches the console.\n"
+        "        if (supportSerialSessionRef.current === session) {\n"
+        "          console.warn(\n"
+        "            'Support serial unavailable:',\n"
+        "            error instanceof Error ? error.message : String(error),\n"
+        "          );\n"
+        "        }\n"
+        "      } finally {\n"
+        "        // The sync sequence parks the chip in the ROM bootloader; send it\n"
+        "        // back to running its firmware, exactly as Connect found it. A read\n"
+        "        // that was yielded leaves the chip to whoever holds the port now.\n"
+        "        if (loader && supportSerialSessionRef.current === session) {\n"
+        "          await loader.hardReset().catch(() => undefined);\n"
+        "        }\n"
+        "      }\n"
+        "    })();\n"
+        "    supportSerialReadRef.current = task;\n"
+        "  };\n"
+        "\n"
+        "  // The read takes the port back when whoever took it is done and this\n"
+        "  // board still has no serial to show: a nicety rescheduling itself, never\n"
+        "  // a session something else is using. The port and the read are live refs;\n"
+        "  // the serial is the one value that must not already be on screen.\n"
+        "  const resumeSupportSerialRead = () => {\n"
+        "    if (supportSerial !== null) return;\n"
+        "    if (supportSerialReadRef.current) return;\n"
+        "    if (!serialPortRef.current) return;\n"
+        "    void startSupportSerialRead();\n"
+        "  };\n"
+        "\n"
+        "  const copySupportSerial = async () => {\n"
+        "    if (!supportSerial) return;\n"
+        "    try {\n"
+        "      await navigator.clipboard.writeText(supportSerial);\n"
+        "      setSupportSerialCopied(true);\n"
+        "      // Short confirmation; focus never leaves the button.\n"
+        "      window.setTimeout(() => setSupportSerialCopied(false), 1500);\n"
+        "    } catch {\n"
+        "      // Clipboard denied: the serial is on screen either way.\n"
+        "    }\n"
+        "  };\n"
+        "\n"
+        "  // Unplugged boards do not get to leave their serial behind: the browser\n"
+        "  // names the port that died, and if it was ours the card goes with it.\n"
+        "  useEffect(() => {\n"
+        "    const serialBus = navigator.serial as unknown as EventTarget | undefined;\n"
+        "    const onSerialDisconnect = (event: Event) => {\n"
+        "      const gone = event.target;\n"
+        "      if (serialPortRef.current && gone && gone !== serialPortRef.current) return;\n"
+        "      // Superseded as well as cleared, so a read still in flight cannot\n"
+        "      // bring the value back for a board that is no longer there.\n"
+        "      supportSerialSessionRef.current += 1;\n"
+        "      setSupportSerial(null);\n"
+        "      setSupportSerialCopied(false);\n"
+        "    };\n"
+        "    serialBus?.addEventListener('disconnect', onSerialDisconnect);\n"
+        "    return () => serialBus?.removeEventListener('disconnect', onSerialDisconnect);\n"
+        "  }, []);\n"
+        "\n"
+        "  const handleConnect = async () => {",
+    )
+
+    # Connect succeeds -> the read starts; the serial is cleared first so a
+    # previous unit's value can never survive into this connection.
+    changed |= replace_once(
+        path,
+        "      serialPortRef.current = port;\n"
+        "      setIsConnected(true);\n"
+        "      setStatus(t('status.connected'));",
+        "      serialPortRef.current = port;\n"
+        "      setIsConnected(true);\n"
+        "      setStatus(t('status.connected'));\n"
+        "\n"
+        "      // Support serial: read this board's factory MAC in the background.\n"
+        "      setSupportSerial(null);\n"
+        "      setSupportSerialCopied(false);\n"
+        "      void startSupportSerialRead();",
+    )
+
+    # Disconnect: yield the read before the port closes, then drop the
+    # serial with the connection.
+    changed |= replace_once(
+        path,
+        "      if (stlinkRef.current) {\n"
+        "        await stlinkRef.current.close();\n"
+        "        stlinkRef.current = null;\n"
+        "      }",
+        "      if (stlinkRef.current) {\n"
+        "        await stlinkRef.current.close();\n"
+        "        stlinkRef.current = null;\n"
+        "      }\n"
+        "      // One esptool session at a time: any support-serial read yields the\n"
+        "      // port before it goes out from under it.\n"
+        "      await yieldSupportSerialRead();\n"
+        "      setSupportSerial(null);\n"
+        "      setSupportSerialCopied(false);",
+    )
+
+    # The chip probe is an esptool session too: the read yields to it and
+    # takes the port back afterwards, so neither races the other and the
+    # probe never waits on a board that will not answer.
+    changed |= replace_once(
+        path,
+        "      await stopSerialLogging();\n"
+        "    }\n"
+        "\n"
+        "    const transport = new Transport(port);",
+        "      await stopSerialLogging();\n"
+        "    }\n"
+        "\n"
+        "    // One esptool session at a time: a support-serial read yields the port\n"
+        "    // here and picks it back up in the finally below.\n"
+        "    await yieldSupportSerialRead();\n"
+        "\n"
+        "    const transport = new Transport(port);",
+    )
+
+    # The probe hands the port back: a read it interrupted resumes.
+    changed |= replace_once(
+        path,
+        "    } finally {\n"
+        "      if (existing) {\n"
+        "        serialPortRef.current = port; // the user opened it on purpose, leave it\n"
+        "      } else {\n"
+        "        await transport.disconnect().catch(() => {});\n"
+        "      }\n"
+        "    }\n"
+        "  };",
+        "    } finally {\n"
+        "      if (existing) {\n"
+        "        serialPortRef.current = port; // the user opened it on purpose, leave it\n"
+        "      } else {\n"
+        "        await transport.disconnect().catch(() => {});\n"
+        "      }\n"
+        "      // The port is free again: if this board still has no serial to show,\n"
+        "      // the read takes it back.\n"
+        "      resumeSupportSerialRead();\n"
+        "    }\n"
+        "  };",
+    )
+
+    # Start Flashing yields before it closes the port -- never waits on a
+    # board that will not answer, and never overlaps the read.
+    changed |= replace_once(
+        path,
+        "      // Close the current connection\n"
+        "      if (serialPortRef.current.readable) {",
+        "      // One esptool session at a time: any support-serial read yields the\n"
+        "      // port before the flash takes it, and the flash never waits on a\n"
+        "      // board that will not answer.\n"
+        "      await yieldSupportSerialRead();\n"
+        "\n"
+        "      // Close the current connection\n"
+        "      if (serialPortRef.current.readable) {",
+    )
+
+    # The flash hands the port back: a read it interrupted resumes.
+    changed |= replace_once(
+        path,
+        "    } finally {\n"
+        "      setIsFlashing(false);\n"
+        "    }\n"
+        "  };",
+        "    } finally {\n"
+        "      setIsFlashing(false);\n"
+        "      // The port is free again: if the flash interrupted a read and this\n"
+        "      // board still has no serial to show, it takes the port back.\n"
+        "      resumeSupportSerialRead();\n"
+        "    }\n"
+        "  };",
+    )
+
+    # The monitor pipes the raw stream: a read in flight owns it, and its
+    # binary traffic is not log text.
+    changed |= replace_once(
+        path,
+        "    try {\n"
+        "      setIsLogging(true);\n"
+        "      const port = serialPortRef.current;",
+        "    try {\n"
+        "      setIsLogging(true);\n"
+        "      // One esptool session at a time: a support-serial read yields the\n"
+        "      // port here, and its traffic is not log text.\n"
+        "      await yieldSupportSerialRead();\n"
+        "      const port = serialPortRef.current;",
+    )
+
+    # Only the monitor's own Stop takes the read back up; the flows that
+    # stop logging on the way to their own session yield the port
+    # themselves a moment later.
+    changed |= replace_once(
+        path,
+        "  const stopSerialLogging = async () => {",
+        "  const stopSerialLogging = async (resumeAfter = false) => {",
+    )
+
+    changed |= replace_once(
+        path,
+        "    } catch (error) {\n"
+        "      console.error('Error stopping serial logging:', error);\n"
+        "    } finally {\n"
+        "      setIsLogging(false);\n"
+        "    }\n"
+        "  };",
+        "    } catch (error) {\n"
+        "      console.error('Error stopping serial logging:', error);\n"
+        "    } finally {\n"
+        "      setIsLogging(false);\n"
+        "      // Only the monitor's own stop picks the read back up: the flows that\n"
+        "      // stop it on the way to their own session yield the port themselves\n"
+        "      // a moment later, and a read started here would race them to it.\n"
+        "      if (resumeAfter) resumeSupportSerialRead();\n"
+        "    }\n"
+        "  };",
+    )
+
+    changed |= replace_once(
+        path,
+        "                  onClick={isLogging ? stopSerialLogging : startSerialLogging}",
+        "                  onClick={() => (isLogging ? stopSerialLogging(true) : startSerialLogging())}",
+    )
+
+    # The row itself, inside the status card the connection already writes.
+    changed |= replace_once(
+        path,
+        "                    <p className=\"text-sm font-medium leading-snug text-[var(--color-ink)]\">{status}</p>\n"
+        "                  </div>",
+        "                    <p className=\"text-sm font-medium leading-snug text-[var(--color-ink)]\">{status}</p>\n"
+        "                  </div>\n"
+        "\n"
+        "                  {supportSerial && (\n"
+        "                    <div className=\"mt-3 border-t border-[var(--color-hairline-light)] pt-2.5\">\n"
+        "                      <div className=\"flex items-center justify-between gap-3\">\n"
+        "                        <div className=\"min-w-0\">\n"
+        "                          <p className=\"text-xs font-medium text-[var(--color-muted-warm)]\">\n"
+        "                            Support serial\n"
+        "                          </p>\n"
+        "                          <p className=\"truncate font-data text-sm text-[var(--color-ink)]\">\n"
+        "                            {supportSerial}\n"
+        "                          </p>\n"
+        "                        </div>\n"
+        "                        <Button\n"
+        "                          variant=\"outline\"\n"
+        "                          size=\"sm\"\n"
+        "                          onClick={copySupportSerial}\n"
+        "                        >\n"
+        "                          {supportSerialCopied ? (\n"
+        "                            <>\n"
+        "                              <Check className=\"mr-1 h-3.5 w-3.5\" />\n"
+        "                              Copied\n"
+        "                            </>\n"
+        "                          ) : (\n"
+        "                            <>\n"
+        "                              <Copy className=\"mr-1 h-3.5 w-3.5\" />\n"
+        "                              Copy\n"
+        "                            </>\n"
+        "                          )}\n"
+        "                        </Button>\n"
+        "                      </div>\n"
+        "                    </div>\n"
+        "                  )}",
+    )
+
+    note(changed, "LandingHero.tsx: support serial read, lifecycle and status row")
+
 # --- The DevBoard Tests overlay ---------------------------------------------
 
 # The fork's own files. These are paths upstream has never had, so the merge
@@ -3596,10 +4024,13 @@ def patch_hero_light() -> None:
     # The two checkboxes and their labels: dark: variants only exist to
     # serve the dark band, and the themed tokens do that job now -- the
     # ink and the crimson follow the reader's choice on their own.
+    # Anchored on upstream's own spelling: the word-mark sweep runs last,
+    # so a chain written against the swept form cannot match a file the
+    # merge just handed back -- fresh land is exactly when it must fire.
     changed |= replace_everywhere(
         path,
-        'className="w-4 h-4 accent-bitzy bg-gray-100 border-gray-300 rounded '
-        "focus:ring-bitzy dark:focus:ring-bitzy dark:ring-offset-gray-800 "
+        'className="w-4 h-4 accent-bitronics bg-gray-100 border-gray-300 rounded '
+        "focus:ring-bitronics dark:focus:ring-bitronics dark:ring-offset-gray-800 "
         'focus:ring-2 dark:bg-gray-700 dark:border-gray-600"',
         'className="w-4 h-4 accent-bitzy bg-gray-100 border-gray-300 rounded '
         'focus:ring-bitzy focus:ring-2"',
@@ -3612,10 +4043,12 @@ def patch_hero_light() -> None:
     changed |= replace_if_present(
         path,
         'className="w-64 px-3 py-2 text-sm border border-gray-300 rounded-md '
-        "focus:outline-none focus:ring-2 focus:ring-bitzy focus:border-transparent "
+        "focus:outline-none focus:ring-2 focus:ring-bitronics focus:border-transparent "
         'dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:placeholder-gray-400"',
+        # The end state is the committed one: panel ground, so the field
+        # follows the reader's theme (84b7490) rather than sitting white.
         'className="w-64 px-3 py-2 text-sm border '
-        'border-[var(--color-hairline-light)] bg-white rounded-md text-[var(--color-ink)] '
+        'border-[var(--color-hairline-light)] bg-[var(--color-panel)] rounded-md text-[var(--color-ink)] '
         'placeholder:text-[var(--color-muted-warm)] focus:outline-none focus:ring-2 '
         'focus:ring-bitzy focus:border-transparent"',
     )
@@ -3675,14 +4108,18 @@ def patch_hero_light() -> None:
     changed |= inject_once(
         path,
         "in dot matrix",
-        "// The Bitzy Labs signature: a white headline with exactly one word in gold.\n"
+        # Upstream's own text: the sweep that turns Bitronics into BitzyLabs
+        # runs last, so an anchor written against the swept form can never
+        # match a file the merge just handed back -- fresh land is exactly
+        # when this chain has to fire.
+        "// The Bitronics signature: a white headline with exactly one word in gold.\n"
         "function Headline({ text }: { text: string }) {\n"
         "  const words = text.trim().split(' ');\n"
         "  const accent = words.pop();\n"
         "\n"
         "  return (\n"
         "    <>\n"
-        "      {words.join(' ')} <span className=\"text-bitzy\">{accent}</span>\n"
+        "      {words.join(' ')} <span className=\"text-bitronics\">{accent}</span>\n"
         "    </>\n"
         "  );\n"
         "}",
@@ -4814,6 +5251,24 @@ def validate() -> None:
         problems.append(
             "LandingHero.tsx: the hero kicker no longer drops the house dash for a ~ tagline"
         )
+    # The support serial: the row, the read wired to Connect, and the
+    # yield discipline that keeps the read from overlapping another
+    # esptool session or ever holding one up. The derivation itself is
+    # judged by scripts/support-serial-fixture.sh, which runs the real
+    # arithmetic.
+    if "Support serial" not in hero:
+        problems.append("LandingHero.tsx: the support serial row is gone")
+    if "startSupportSerialRead" not in hero:
+        problems.append("LandingHero.tsx: the support serial read is not wired to Connect")
+    if "yieldSupportSerialRead" not in hero:
+        problems.append("LandingHero.tsx: sessions no longer yield the port before taking it")
+    if "resumeSupportSerialRead" not in hero:
+        problems.append("LandingHero.tsx: the read never takes the port back after a session")
+    serial_lib = ROOT / "src" / "lib" / "bitzy" / "supportSerial.ts"
+    if not serial_lib.is_file() or serial_lib.stat().st_size == 0:
+        problems.append("src/lib/bitzy/supportSerial.ts missing or empty (support serial)")
+    elif "BZ-NMV2-17226B1F68AEBACD" not in serial_lib.read_text():
+        problems.append("supportSerial.ts: the QC fixture serial is gone")
 
     strip = (ROOT / "src" / "components" / "ShopStrip.tsx").read_text()
     if "band-gold" in strip:
@@ -5178,6 +5633,10 @@ def main() -> int:
             # pickers that open off it.
             patch_hero_light()
             patch_kicker_dash()
+            # After every pass that writes LandingHero: fifteen exact-text
+            # anchors in the connection flow, all of them upstream's to
+            # move, all of them worth failing the sync over.
+            patch_support_serial()
             patch_picker_panels()
             patch_devboard_panel()
             # After every pass that writes a white surface or the bar: it
