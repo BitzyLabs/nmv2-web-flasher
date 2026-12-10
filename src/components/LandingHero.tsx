@@ -24,7 +24,6 @@ import DeviceModal from './DeviceModal';
 import Selector from './Selector';
 import device_data from './firmware_data.json';
 import { Board, DEVICE_SOURCES, DeviceSource, Firmware, sourceFor } from '@/lib/devices';
-import { Chip, chipFromEsptool } from '@/lib/boards';
 import BoardPicker from './BoardPicker';
 import BoardArt from './BoardArt';
 import DeviceIntro from './DeviceIntro';
@@ -336,53 +335,6 @@ export default function LandingHero() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plannedPath]);
 
-  // Ask the chip what it is, so a device with more boards than anyone can
-  // scan can narrow itself down. Reuses the open port when there is one and
-  // gives it back untouched; otherwise it borrows one and hands it back.
-  const detectChip = async (): Promise<Chip | null> => {
-    const existing = serialPortRef.current;
-    const port = existing ?? (await navigator.serial.requestPort());
-
-    if (!existing) {
-      await port.open({
-        baudRate: 115200,
-        dataBits: 8,
-        stopBits: 1,
-        parity: 'none',
-        flowControl: 'none',
-      });
-    } else if (isLogging) {
-      // esptool needs the raw streams, so stop reading them first
-      await stopSerialLogging();
-    }
-
-    // One esptool session at a time: a support-serial read yields the port
-    // here and picks it back up in the finally below.
-    await yieldSupportSerialRead();
-
-    const transport = new Transport(port);
-    const loader = new ESPLoader({
-      transport,
-      baudrate: 115200,
-      romBaudrate: 115200,
-      terminal: { clean() {}, writeLine() {}, write() {} },
-    });
-
-    try {
-      const described = await loader.main();
-      return chipFromEsptool(loader.chip?.CHIP_NAME ?? described ?? '');
-    } finally {
-      if (existing) {
-        serialPortRef.current = port; // the user opened it on purpose, leave it
-      } else {
-        await transport.disconnect().catch(() => {});
-      }
-      // The port is free again: if this board still has no serial to show,
-      // the read takes it back.
-      resumeSupportSerialRead();
-    }
-  };
-
   // Confirm the bytes about to be written are the ones upstream published.
   //
   // Hashing the download against a hash this same site serves only proves the
@@ -466,8 +418,8 @@ export default function LandingHero() {
   // yields the instant another session does, and takes the port back once
   // that session is done and this board still has no serial to show. It
   // never delays a control, never overlaps a session, and never fails one:
-  // a board that will not answer gets no serial, and connecting, probing,
-  // flashing and logging carry on without it.
+  // a board that will not answer gets no serial, and connecting, flashing
+  // and logging carry on without it.
   const yieldSupportSerialRead = async () => {
     // Supersede first: every step the read takes next checks the session it
     // was born in, so a yielded read stops before it can touch the port
@@ -485,7 +437,7 @@ export default function LandingHero() {
     // Only the miners carry one; every other device's flow is untouched.
     if (selectedDevice !== 'NerdMiner') return;
     // Claim the slot before the first await: two callers in the same tick
-    // (a probe and a flash finishing together, say) must not both open a
+    // (a flash finishing and the log stopping, say) must not both open a
     // session on the same port. The claim is released the moment the
     // yield returns -- everything from there to the task assignment is
     // synchronous, so no second caller can slip into the gap.
@@ -1828,7 +1780,6 @@ export default function LandingHero() {
           setVerification(null);
           setIsBoardPickerOpen(false);
         }}
-        onDetect={sourceFor(selectedDevice)?.detectChip ? detectChip : undefined}
       />
     </>
   );

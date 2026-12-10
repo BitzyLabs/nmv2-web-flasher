@@ -68,11 +68,6 @@ export type DeviceSource = {
   label?: Record<string, string>;
   sort?: (a: Board, b: Board) => number;
   /**
-   * Ask the chip what it is before offering boards. Worth it where a device has
-   * more boards than anyone can scan, and pointless where it has two.
-   */
-  detectChip?: boolean;
-  /**
    * Which silicon the device's flasher talks to. Absent means the esptool
    * path every miner and tool takes; 'stm32' takes the ROM bootloader path.
    */
@@ -125,7 +120,6 @@ export const DEVICE_SOURCES: DeviceSource[] = [
     tagline: '~ 350 Kh/s',
     shop: `${SHOP}`,
     keepsConfiguration: true,
-    detectChip: true, // thirty-two boards across four different chips
     slug: 'nerdminer',
     // The boards this flasher is bench-verified against: the three
     // 2432S02x units and both S3 devkits. Thirty-two boards is a list

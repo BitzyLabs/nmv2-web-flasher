@@ -2441,11 +2441,6 @@ def patch_picker_panels() -> None:
     )
     changed |= replace_if_present(
         board,
-        'className="font-data mt-3 text-[11px] text-white/50"',
-        'className="font-data mt-3 text-[11px] text-[var(--color-muted-warm)]"',
-    )
-    changed |= replace_if_present(
-        board,
         'className="py-10 text-center text-sm text-white/40"',
         'className="py-10 text-center text-sm text-[var(--color-muted-warm)]"',
     )
@@ -2566,19 +2561,203 @@ def patch_kicker_dash() -> None:
     note(changed, "kicker: a tilde-opening tagline drops the house dash")
 
 
+def patch_drop_detect() -> None:
+    """Take the chip probe out of the picker, and the button that offers it.
+
+    "Detect my board" opened a serial port, read the chip and filtered the
+    list to boards that fit it -- but Connect still had to be pressed before
+    Start Flashing unlocked, so the probe never saved a step: it only added
+    one, and a board it could not read read as a broken feature. The manual
+    filters (the chip pills and the search box) are untouched.
+
+    Every anchor here is upstream's own text and every chain is quiet: a
+    missing anchor means the probe is already gone, which is the wanted
+    state, so the guard is validate(), which fails loudly if upstream's
+    wording moves and any of the probe walks back in. Order is
+    load-bearing: after patch_devboards, whose mcu field is injected
+    against the detectChip line this deletes, and before the passes that
+    write these files afterwards.
+    """
+    hero = ROOT / "src" / "components" / "LandingHero.tsx"
+    picker = ROOT / "src" / "components" / "BoardPicker.tsx"
+    catalog = ROOT / "src" / "lib" / "devices.ts"
+    changed = False
+
+    # LandingHero: the probe itself, the import only it used, and the prop
+    # it was handed through.
+    changed |= replace_if_present(
+        hero,
+        "  // Ask the chip what it is, so a device with more boards than anyone can\n"
+        "  // scan can narrow itself down. Reuses the open port when there is one and\n"
+        "  // gives it back untouched; otherwise it borrows one and hands it back.\n"
+        "  const detectChip = async (): Promise<Chip | null> => {\n"
+        "    const existing = serialPortRef.current;\n"
+        "    const port = existing ?? (await navigator.serial.requestPort());\n"
+        "\n"
+        "    if (!existing) {\n"
+        "      await port.open({\n"
+        "        baudRate: 115200,\n"
+        "        dataBits: 8,\n"
+        "        stopBits: 1,\n"
+        "        parity: 'none',\n"
+        "        flowControl: 'none',\n"
+        "      });\n"
+        "    } else if (isLogging) {\n"
+        "      // esptool needs the raw streams, so stop reading them first\n"
+        "      await stopSerialLogging();\n"
+        "    }\n"
+        "\n"
+        "    const transport = new Transport(port);\n"
+        "    const loader = new ESPLoader({\n"
+        "      transport,\n"
+        "      baudrate: 115200,\n"
+        "      romBaudrate: 115200,\n"
+        "      terminal: { clean() {}, writeLine() {}, write() {} },\n"
+        "    });\n"
+        "\n"
+        "    try {\n"
+        "      const described = await loader.main();\n"
+        "      return chipFromEsptool(loader.chip?.CHIP_NAME ?? described ?? '');\n"
+        "    } finally {\n"
+        "      if (existing) {\n"
+        "        serialPortRef.current = port; // the user opened it on purpose, leave it\n"
+        "      } else {\n"
+        "        await transport.disconnect().catch(() => {});\n"
+        "      }\n"
+        "    }\n"
+        "  };\n"
+        "\n",
+        "",
+    )
+    changed |= replace_if_present(
+        hero,
+        "import { Chip, chipFromEsptool } from '@/lib/boards';\n",
+        "",
+    )
+    changed |= replace_if_present(
+        hero,
+        "        onDetect={sourceFor(selectedDevice)?.detectChip ? detectChip : undefined}\n",
+        "",
+    )
+
+    # BoardPicker: the button, the state behind it, the note it printed,
+    # and the toolbar condition whose only job was to offer the button.
+    changed |= replace_if_present(
+        picker,
+        "import { Search, X, Usb, Loader2 } from 'lucide-react';\n",
+        "import { Search, X } from 'lucide-react';\n",
+    )
+    changed |= replace_if_present(
+        picker,
+        "  /** Reads the chip off the connected device. Resolves to null if it cannot. */\n"
+        "  onDetect?: () => Promise<Chip | null>;\n",
+        "",
+    )
+    changed |= replace_if_present(
+        picker,
+        "  onDetect,\n",
+        "",
+    )
+    changed |= replace_if_present(
+        picker,
+        "  const [detecting, setDetecting] = useState(false);\n"
+        "  const [detectNote, setDetectNote] = useState<string | null>(null);\n",
+        "",
+    )
+    changed |= replace_if_present(
+        picker,
+        "    setQuery('');\n"
+        "    setDetectNote(null);\n"
+        "  }, [source?.device]);\n",
+        "    setQuery('');\n"
+        "  }, [source?.device]);\n",
+    )
+    changed |= replace_if_present(
+        picker,
+        "  const detect = async () => {\n"
+        "    if (!onDetect) return;\n"
+        "    setDetecting(true);\n"
+        "    setDetectNote(null);\n"
+        "    try {\n"
+        "      const chip = await onDetect();\n"
+        "      if (chip) {\n"
+        "        setChipFilter(chip);\n"
+        "        setDetectNote(`Found an ${chip}. Showing only boards that use it.`);\n"
+        "      } else {\n"
+        "        setDetectNote('Could not read the chip. The full list is still here.');\n"
+        "      }\n"
+        "    } catch (error) {\n"
+        "      setDetectNote('Could not read the chip. The full list is still here.');\n"
+        "    } finally {\n"
+        "      setDetecting(false);\n"
+        "    }\n"
+        "  };\n"
+        "\n",
+        "",
+    )
+    changed |= replace_if_present(
+        picker,
+        "            {(availableChips.length > 1 || onDetect) && (\n",
+        "            {(availableChips.length > 1) && (\n",
+    )
+    changed |= replace_if_present(
+        picker,
+        "                {onDetect && (\n"
+        "                  <button\n"
+        "                    onClick={detect}\n"
+        "                    disabled={detecting}\n"
+        "                    className=\"flex items-center gap-1.5 rounded-full bg-[var(--color-bitronics)] px-3 py-1 text-xs font-semibold text-[var(--color-gold-ink)] transition-opacity hover:opacity-90 disabled:opacity-60\"\n"
+        "                  >\n"
+        "                    {detecting ? (\n"
+        "                      <Loader2 className=\"h-3.5 w-3.5 animate-spin\" />\n"
+        "                    ) : (\n"
+        "                      <Usb className=\"h-3.5 w-3.5\" />\n"
+        "                    )}\n"
+        "                    {detecting ? 'Reading the chip…' : 'Detect my board'}\n"
+        "                  </button>\n"
+        "                )}\n"
+        "\n",
+        "",
+    )
+    changed |= replace_if_present(
+        picker,
+        "            {detectNote && <p className=\"font-data mt-3 text-[11px] text-white/50\">{detectNote}</p>}\n",
+        "",
+    )
+
+    # devices.ts: the flag on the NerdMiner row, and the field it was read
+    # through in the interface.
+    changed |= replace_if_present(
+        catalog,
+        "  /**\n"
+        "   * Ask the chip what it is before offering boards. Worth it where a device has\n"
+        "   * more boards than anyone can scan, and pointless where it has two.\n"
+        "   */\n"
+        "  detectChip?: boolean;\n",
+        "",
+    )
+    changed |= replace_if_present(
+        catalog,
+        "    detectChip: true, // thirty-two boards across four different chips\n",
+        "",
+    )
+
+    note(changed, "picker: chip probe removed (button, prop, flag)")
+
+
 def patch_support_serial() -> None:
     """Show the connected NerdMiner's support serial beside its status.
 
     The serial itself is derived in src/lib/bitzy/supportSerial.ts --
     fork-owned, so the merge carries it untouched -- and this chain is the
     wiring: read in the background once Connect succeeds, yielded the
-    instant any other session wants the port (probe, flash, logging) and
+    instant any other session wants the port (flash, logging) and
     taken back when that session is done, kept on screen for the whole
     connection, cleared only by Disconnect or an unplug, and printed in
     the status card with a Copy button. Only the NerdMiner reads one;
     every other device's flow is untouched.
 
-    Fifteen exact-text anchors, because the feature touches fifteen
+    Thirteen exact-text anchors, because the feature touches thirteen
     places and none of them can drift quietly: the read must never
     overlap another esptool session, and it must never hold one up
     either -- an anchor upstream moved is a change to look at, and this
@@ -2648,8 +2827,8 @@ def patch_support_serial() -> None:
         "  // yields the instant another session does, and takes the port back once\n"
         "  // that session is done and this board still has no serial to show. It\n"
         "  // never delays a control, never overlaps a session, and never fails one:\n"
-        "  // a board that will not answer gets no serial, and connecting, probing,\n"
-        "  // flashing and logging carry on without it.\n"
+        "  // a board that will not answer gets no serial, and connecting, flashing\n"
+        "  // and logging carry on without it.\n"
         "  const yieldSupportSerialRead = async () => {\n"
         "    // Supersede first: every step the read takes next checks the session it\n"
         "    // was born in, so a yielded read stops before it can touch the port\n"
@@ -2667,7 +2846,7 @@ def patch_support_serial() -> None:
         "    // Only the miners carry one; every other device's flow is untouched.\n"
         "    if (selectedDevice !== 'NerdMiner') return;\n"
         "    // Claim the slot before the first await: two callers in the same tick\n"
-        "    // (a probe and a flash finishing together, say) must not both open a\n"
+        "    // (a flash finishing and the log stopping, say) must not both open a\n"
         "    // session on the same port. The claim is released the moment the\n"
         "    // yield returns -- everything from there to the task assignment is\n"
         "    // synchronous, so no second caller can slip into the gap.\n"
@@ -2825,49 +3004,6 @@ def patch_support_serial() -> None:
         "      await yieldSupportSerialRead();\n"
         "      setSupportSerial(null);\n"
         "      setSupportSerialCopied(false);",
-    )
-
-    # The chip probe is an esptool session too: the read yields to it and
-    # takes the port back afterwards, so neither races the other and the
-    # probe never waits on a board that will not answer.
-    changed |= replace_once(
-        path,
-        "      await stopSerialLogging();\n"
-        "    }\n"
-        "\n"
-        "    const transport = new Transport(port);",
-        "      await stopSerialLogging();\n"
-        "    }\n"
-        "\n"
-        "    // One esptool session at a time: a support-serial read yields the port\n"
-        "    // here and picks it back up in the finally below.\n"
-        "    await yieldSupportSerialRead();\n"
-        "\n"
-        "    const transport = new Transport(port);",
-    )
-
-    # The probe hands the port back: a read it interrupted resumes.
-    changed |= replace_once(
-        path,
-        "    } finally {\n"
-        "      if (existing) {\n"
-        "        serialPortRef.current = port; // the user opened it on purpose, leave it\n"
-        "      } else {\n"
-        "        await transport.disconnect().catch(() => {});\n"
-        "      }\n"
-        "    }\n"
-        "  };",
-        "    } finally {\n"
-        "      if (existing) {\n"
-        "        serialPortRef.current = port; // the user opened it on purpose, leave it\n"
-        "      } else {\n"
-        "        await transport.disconnect().catch(() => {});\n"
-        "      }\n"
-        "      // The port is free again: if this board still has no serial to show,\n"
-        "      // the read takes it back.\n"
-        "      resumeSupportSerialRead();\n"
-        "    }\n"
-        "  };",
     )
 
     # Start Flashing yields before it closes the port -- never waits on a
@@ -5396,6 +5532,20 @@ def validate() -> None:
     if "The download matches the hash on file" in hero:
         problems.append("LandingHero.tsx: the status card still repeats the checksum note")
 
+    # The chip probe is gone: the button, the prop, the flag and the
+    # function. Its chains are quiet deletions -- they cannot fail on
+    # their own -- so the end state is what judges them, and this is
+    # exactly where a quiet deletion would let the feature walk back in:
+    # upstream rewording the text the chains anchored on.
+    picker_text = (ROOT / "src" / "components" / "BoardPicker.tsx").read_text()
+    for gone in ("Detect my board", "onDetect", "detectNote", "Loader2", "Usb"):
+        if gone in picker_text:
+            problems.append(f"BoardPicker.tsx: the chip probe's {gone!r} is back")
+    if "detectChip" in catalog:
+        problems.append("devices.ts: the detectChip flag is back")
+    if "const detectChip" in hero or "chipFromEsptool" in hero:
+        problems.append("LandingHero.tsx: the chip probe is back")
+
     strip = (ROOT / "src" / "components" / "ShopStrip.tsx").read_text()
     if "band-gold" in strip:
         problems.append("ShopStrip.tsx: still uses the crimson fill")
@@ -5759,7 +5909,12 @@ def main() -> int:
             # pickers that open off it.
             patch_hero_light()
             patch_kicker_dash()
-            # After every pass that writes LandingHero: fifteen exact-text
+            # After patch_devboards -- whose mcu field is injected against
+            # the detectChip line this removes -- and before the passes that
+            # write LandingHero after it. It deletes; validate() is what fails
+            # if upstream's wording brings any of it back.
+            patch_drop_detect()
+            # After every pass that writes LandingHero: thirteen exact-text
             # anchors in the connection flow, all of them upstream's to
             # move, all of them worth failing the sync over.
             patch_support_serial()

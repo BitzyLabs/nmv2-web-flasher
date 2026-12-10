@@ -190,12 +190,16 @@ they just ran on, and CI runs `--check`.
 
 ### 5.2 What runs, in order
 
-`main()` calls ~28 `patch_*` functions in a deliberate order. **Order is
+`main()` calls ~29 `patch_*` functions in a deliberate order. **Order is
 load-bearing.** The ones that matter:
 
 - `patch_palette` → `patch_theme_schemes` → `patch_chrome`: the palette's
   `.dark` block must be dressed before the schemes trade it, and
   `@theme`/`:root` values must exist before anything reads them.
+- `patch_devboards` → **`patch_drop_detect`** → `patch_support_serial`:
+  the chip-probe removal must land after the mcu field is injected (its
+  anchor is the detectChip line the removal deletes) and before the
+  passes that write LandingHero after it.
 - `patch_picker_panels`, `patch_hero_light`, … → **`patch_theme_ui`** →
   **`patch_mobile_menu`**: the later passes trade the `bg-white` surfaces the
   earlier passes land, and the hamburger consumes the pill + mobile
@@ -698,7 +702,7 @@ Condensed, so you know *why* things are the way they are:
     fork-owned, its own SHA-256 so nothing reaches for WebCrypto or the
     network) and never sent, logged or stored anywhere. The read runs in
     the background after Connect, yields the port the instant any other
-    esptool session wants it — probe, flash, logging — so no control ever
+    esptool session wants it — flash, logging — so no control ever
     waits on it (a board that never answers is cut off in milliseconds,
     not its full sync timeout), takes the port back when that session is
     done, stays on screen for the whole connection — through flashing,
@@ -727,6 +731,21 @@ Condensed, so you know *why* things are the way they are:
     on the themed-token form they leave behind, and pristine upstream
     plus the patcher still reproduces the shipped `LandingHero.tsx` byte
     for byte.
+14. **The picker does not pretend to detect** (Dec 2026). "Detect my
+    board" opened a serial port, read the chip and filtered the list to
+    boards that fit it — but Connect still had to be pressed before Start
+    Flashing unlocked, so the probe never saved a step; it only added
+    one, and a board it could not read read as a broken feature. The
+    button, its state, the `onDetect` prop, the `detectChip` flag and the
+    probe function are gone from `BoardPicker.tsx`, `LandingHero.tsx` and
+    `devices.ts`; the manual filters (the chip pills and the search box)
+    stay, and the support serial's own wiring is untouched — its two
+    hooks inside the probe went with it. `patch_drop_detect()` holds
+    every deletion as quiet chains on upstream's own text, runs after
+    `patch_devboards` (whose mcu field is anchored on the detectChip line
+    it removes) and before the passes that write LandingHero after it,
+    and `validate()` fails loudly if upstream's wording moves and any of
+    it walks back in.
 
 ---
 

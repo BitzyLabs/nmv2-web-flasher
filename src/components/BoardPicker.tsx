@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search, X, Usb, Loader2 } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { Board, DeviceSource } from '@/lib/devices';
 import { Chip, CHIPS, chipOf, vendorOf } from '@/lib/boards';
 import BoardArt from './BoardArt';
@@ -11,8 +11,6 @@ interface BoardPickerProps {
   boards: Board[];
   selected: string;
   onSelect: (board: string) => void;
-  /** Reads the chip off the connected device. Resolves to null if it cannot. */
-  onDetect?: () => Promise<Chip | null>;
 }
 
 export default function BoardPicker({
@@ -22,12 +20,9 @@ export default function BoardPicker({
   boards,
   selected,
   onSelect,
-  onDetect,
 }: BoardPickerProps) {
   const [chipFilter, setChipFilter] = useState<Chip | null>(null);
   const [query, setQuery] = useState('');
-  const [detecting, setDetecting] = useState(false);
-  const [detectNote, setDetectNote] = useState<string | null>(null);
   // The dialog is always in the tree so it can fade, which means its tiles
   // would fetch three megabytes of board photos before anyone asked to see
   // them. Nothing is built until the first open; after that it stays built so
@@ -41,7 +36,6 @@ export default function BoardPicker({
   useEffect(() => {
     setChipFilter(null);
     setQuery('');
-    setDetectNote(null);
   }, [source?.device]);
 
   // Only offer the chips this device actually has boards for.
@@ -62,25 +56,6 @@ export default function BoardPicker({
       );
     });
   }, [boards, chipFilter, query]);
-
-  const detect = async () => {
-    if (!onDetect) return;
-    setDetecting(true);
-    setDetectNote(null);
-    try {
-      const chip = await onDetect();
-      if (chip) {
-        setChipFilter(chip);
-        setDetectNote(`Found an ${chip}. Showing only boards that use it.`);
-      } else {
-        setDetectNote('Could not read the chip. The full list is still here.');
-      }
-    } catch (error) {
-      setDetectNote('Could not read the chip. The full list is still here.');
-    } finally {
-      setDetecting(false);
-    }
-  };
 
   const chipButton = (label: string, active: boolean, onClick: () => void) => (
     <button
@@ -135,23 +110,8 @@ export default function BoardPicker({
               </button>
             </div>
 
-            {(availableChips.length > 1 || onDetect) && (
+            {(availableChips.length > 1) && (
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                {onDetect && (
-                  <button
-                    onClick={detect}
-                    disabled={detecting}
-                    className="flex items-center gap-1.5 rounded-full bg-[var(--color-bitzy)] px-3 py-1 text-xs font-semibold text-[var(--color-gold-ink)] transition-opacity hover:opacity-90 disabled:opacity-60"
-                  >
-                    {detecting ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Usb className="h-3.5 w-3.5" />
-                    )}
-                    {detecting ? 'Reading the chip…' : 'Detect my board'}
-                  </button>
-                )}
-
                 {availableChips.length > 1 && (
                   <>
                     {chipButton('All', chipFilter === null, () => setChipFilter(null))}
@@ -175,7 +135,6 @@ export default function BoardPicker({
               </div>
             )}
 
-            {detectNote && <p className="font-data mt-3 text-[11px] text-[var(--color-muted-warm)]">{detectNote}</p>}
           </div>
 
           <div className="px-6 py-6">
