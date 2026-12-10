@@ -712,6 +712,21 @@ Condensed, so you know *why* things are the way they are:
     shipped `LandingHero.tsx` byte for byte. The mirror harness asserts
     the module survives the sync, each hook lands exactly once, and a
     replay changes nothing.
+13. **The checksum is stated, not narrated** (Dec 2026). The verification
+    card spent three lines on one fact — a headline, a paragraph about
+    which hash had been compared with which, and the digest set small
+    underneath — and the status card said it all a second time under the
+    support serial. Both reduced to the same thing: the file matches the
+    hash on file. The card now says it once, `Checksum : <digest>` in the
+    green box that already meant "matched", and the status card keeps
+    only its message and the serial. A device whose image GitHub
+    publishes (Seeder, OpenSourceBadge) still gets the longer story —
+    "Verified firmware", the repo and the asset — because there the extra
+    words carry something the line cannot. `patch_checksum_line()` holds
+    both edits; it runs after the colour passes because its anchors key
+    on the themed-token form they leave behind, and pristine upstream
+    plus the patcher still reproduces the shipped `LandingHero.tsx` byte
+    for byte.
 
 ---
 

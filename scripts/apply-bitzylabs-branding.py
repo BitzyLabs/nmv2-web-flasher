@@ -3011,6 +3011,123 @@ DEVBOARD_FILES = (
 )
 
 
+def patch_checksum_line() -> None:
+    """State the checksum, and say it once.
+
+    The verification card spent three lines on one fact: a headline, a
+    paragraph about which hash had been compared with which, and the
+    digest set small underneath. For a build with no published release to
+    cross-check against -- which is every NerdMiner -- all of it reduces
+    to the digest, so the card now states that in one line: "Checksum :
+    <digest>", in the green card that already meant "this matched". The
+    card keeps the longer story for a device whose image GitHub publishes
+    (Seeder, OpenSourceBadge), because there the repo, the asset and the
+    word "Verified" carry something the one-liner cannot.
+
+    The status card carried the same paragraph and the same digest a
+    second time, under the support serial. That copy is gone: the result
+    belongs to the card that reports the download, and the status card is
+    left with its message and the serial.
+
+    Two exact-text anchors, both upstream's to move. The card's own text
+    is traded to themed tokens by the passes before this one, so the
+    chain runs after them and keys on the traded form.
+    """
+    path = ROOT / "src" / "components" / "LandingHero.tsx"
+    changed = False
+
+    changed |= replace_once(
+        path,
+        "                    <div className=\"flex items-center justify-center gap-2\">\n"
+        "                      <CheckCircle2 className=\"h-4 w-4 shrink-0 text-[var(--color-success)]\" />\n"
+        "                      <span className=\"text-sm font-semibold text-[var(--color-ink)]\">\n"
+        "                        {verification.upstream ? 'Verified firmware' : 'Checksum matches'}\n"
+        "                      </span>\n"
+        "                    </div>\n"
+        "\n"
+        "                    <p className=\"mt-1 text-center text-[11px] leading-relaxed text-[var(--color-muted-warm)]\">\n"
+        "                      {verification.upstream ? (\n"
+        "                        <>\n"
+        "                          Hashes to what{' '}\n"
+        "                          <span className=\"font-data\">{verification.upstream.repo}</span> published\n"
+        "                          as <span className=\"font-data\">{verification.upstream.asset}</span>. The\n"
+        "                          file came from this site, the hash came from GitHub.\n"
+        "                        </>\n"
+        "                      ) : (firmware as Firmware).upstream ? (\n"
+        "                        <>\n"
+        "                          Matches the hash on file. The published release could not be reached, so\n"
+        "                          it was not cross-checked against it.\n"
+        "                        </>\n"
+        "                      ) : (\n"
+        "                        <>\n"
+        "                          Matches the hash on file. This build is not on a public release, so there\n"
+        "                          is no published hash to cross-check it against.\n"
+        "                        </>\n"
+        "                      )}\n"
+        "                    </p>\n"
+        "\n"
+        "                    <p className=\"font-data mt-1.5 break-all text-center text-[10px] text-[var(--color-ink)]/40\">\n"
+        "                      {verification.digest}\n"
+        "                    </p>",
+        "                    {verification.upstream ? (\n"
+        "                      <>\n"
+        "                        <div className=\"flex items-center justify-center gap-2\">\n"
+        "                          <CheckCircle2 className=\"h-4 w-4 shrink-0 text-[var(--color-success)]\" />\n"
+        "                          <span className=\"text-sm font-semibold text-[var(--color-ink)]\">\n"
+        "                            Verified firmware\n"
+        "                          </span>\n"
+        "                        </div>\n"
+        "\n"
+        "                        <p className=\"mt-1 text-center text-[11px] leading-relaxed text-[var(--color-muted-warm)]\">\n"
+        "                          Hashes to what{' '}\n"
+        "                          <span className=\"font-data\">{verification.upstream.repo}</span> published\n"
+        "                          as <span className=\"font-data\">{verification.upstream.asset}</span>. The\n"
+        "                          file came from this site, the hash came from GitHub.\n"
+        "                        </p>\n"
+        "\n"
+        "                        <p className=\"font-data mt-1.5 break-all text-center text-[10px] text-[var(--color-ink)]/40\">\n"
+        "                          {verification.digest}\n"
+        "                        </p>\n"
+        "                      </>\n"
+        "                    ) : (\n"
+        "                      <p className=\"font-data break-all text-center text-[10px] text-[var(--color-ink)]/70\">\n"
+        "                        Checksum : {verification.digest}\n"
+        "                      </p>\n"
+        "                    )}",
+    )
+
+    # The status card's copy: removed outright, blank line and all.
+    changed |= replace_once(
+        path,
+        "                  {verification && (\n"
+        "                    <div className=\"mt-3 border-t border-[var(--color-hairline-light)] pt-2.5\">\n"
+        "                      {verification.upstream ? (\n"
+        "                        <p className=\"text-xs leading-relaxed text-[var(--color-muted-warm)]\">\n"
+        "                          <span className=\"text-[var(--color-success)]\">Verified.</span> This file\n"
+        "                          hashes to what{' '}\n"
+        "                          <span className=\"font-data\">{verification.upstream.repo}</span> published\n"
+        "                          as <span className=\"font-data\">{verification.upstream.asset}</span>. The\n"
+        "                          binary came from this site, the hash it was checked against came from\n"
+        "                          GitHub.\n"
+        "                        </p>\n"
+        "                      ) : (\n"
+        "                        <p className=\"text-xs leading-relaxed text-[var(--color-muted-warm)]\">\n"
+        "                          The download matches the hash on file. The published release could not be\n"
+        "                          reached, so it was not cross-checked against it.\n"
+        "                        </p>\n"
+        "                      )}\n"
+        "                      <p className=\"font-data mt-1.5 break-all text-[10px] text-[var(--color-ink)]/40\">\n"
+        "                        {verification.digest}\n"
+        "                      </p>\n"
+        "                    </div>\n"
+        "                  )}\n"
+        "\n",
+        "",
+    )
+
+    note(changed, "LandingHero.tsx: the checksum card states the digest, the status card stops repeating it")
+
+
 def patch_devboards() -> None:
     """Add the DevBoard Tests section: two devices, one new flash path.
 
@@ -5270,6 +5387,15 @@ def validate() -> None:
     elif "BZ-NMV2-17226B1F68AEBACD" not in serial_lib.read_text():
         problems.append("supportSerial.ts: the QC fixture serial is gone")
 
+    # The checksum card states the digest and nothing else, and the
+    # status card does not say it a second time.
+    if "Checksum matches" in hero:
+        problems.append("LandingHero.tsx: the checksum card still explains itself")
+    if "Checksum : " not in hero:
+        problems.append("LandingHero.tsx: the checksum line is gone")
+    if "The download matches the hash on file" in hero:
+        problems.append("LandingHero.tsx: the status card still repeats the checksum note")
+
     strip = (ROOT / "src" / "components" / "ShopStrip.tsx").read_text()
     if "band-gold" in strip:
         problems.append("ShopStrip.tsx: still uses the crimson fill")
@@ -5645,6 +5771,10 @@ def main() -> int:
             # After the theme UI: it dresses the same header the
             # hamburger hangs off, and moves the pill behind it below md.
             patch_mobile_menu()
+            # After the passes that trade the card's text to themed tokens:
+            # this chain keys on the traded form, and it has the last word
+            # on the verification card.
+            patch_checksum_line()
             prune_dead_assets()
             strip_png_metadata()
             # Last write, so every targeted patch gets first refusal on the

@@ -1571,37 +1571,31 @@ export default function LandingHero() {
 
                 {verification && !verifying && (
                   <div className="rounded-lg border border-[var(--color-success)]/40 bg-[var(--color-success)]/10 px-3 py-2.5">
-                    <div className="flex items-center justify-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--color-success)]" />
-                      <span className="text-sm font-semibold text-[var(--color-ink)]">
-                        {verification.upstream ? 'Verified firmware' : 'Checksum matches'}
-                      </span>
-                    </div>
+                    {verification.upstream ? (
+                      <>
+                        <div className="flex items-center justify-center gap-2">
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--color-success)]" />
+                          <span className="text-sm font-semibold text-[var(--color-ink)]">
+                            Verified firmware
+                          </span>
+                        </div>
 
-                    <p className="mt-1 text-center text-[11px] leading-relaxed text-[var(--color-muted-warm)]">
-                      {verification.upstream ? (
-                        <>
+                        <p className="mt-1 text-center text-[11px] leading-relaxed text-[var(--color-muted-warm)]">
                           Hashes to what{' '}
                           <span className="font-data">{verification.upstream.repo}</span> published
                           as <span className="font-data">{verification.upstream.asset}</span>. The
                           file came from this site, the hash came from GitHub.
-                        </>
-                      ) : (firmware as Firmware).upstream ? (
-                        <>
-                          Matches the hash on file. The published release could not be reached, so
-                          it was not cross-checked against it.
-                        </>
-                      ) : (
-                        <>
-                          Matches the hash on file. This build is not on a public release, so there
-                          is no published hash to cross-check it against.
-                        </>
-                      )}
-                    </p>
+                        </p>
 
-                    <p className="font-data mt-1.5 break-all text-center text-[10px] text-[var(--color-ink)]/40">
-                      {verification.digest}
-                    </p>
+                        <p className="font-data mt-1.5 break-all text-center text-[10px] text-[var(--color-ink)]/40">
+                          {verification.digest}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="font-data break-all text-center text-[10px] text-[var(--color-ink)]/70">
+                        Checksum : {verification.digest}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -1779,29 +1773,6 @@ export default function LandingHero() {
                         className="h-full rounded-full bg-[var(--color-bitzy)] transition-all duration-200"
                         style={{ width: `${progress}%` }}
                       />
-                    </div>
-                  )}
-
-                  {verification && (
-                    <div className="mt-3 border-t border-[var(--color-hairline-light)] pt-2.5">
-                      {verification.upstream ? (
-                        <p className="text-xs leading-relaxed text-[var(--color-muted-warm)]">
-                          <span className="text-[var(--color-success)]">Verified.</span> This file
-                          hashes to what{' '}
-                          <span className="font-data">{verification.upstream.repo}</span> published
-                          as <span className="font-data">{verification.upstream.asset}</span>. The
-                          binary came from this site, the hash it was checked against came from
-                          GitHub.
-                        </p>
-                      ) : (
-                        <p className="text-xs leading-relaxed text-[var(--color-muted-warm)]">
-                          The download matches the hash on file. The published release could not be
-                          reached, so it was not cross-checked against it.
-                        </p>
-                      )}
-                      <p className="font-data mt-1.5 break-all text-[10px] text-[var(--color-ink)]/40">
-                        {verification.digest}
-                      </p>
                     </div>
                   )}
 
