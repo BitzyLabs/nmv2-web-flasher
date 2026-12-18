@@ -78,8 +78,13 @@ jobs:
       # workflows, so the deployment that should follow this commit has to be
       # asked for directly. Without this step the sync would land on main and
       # the live site would keep serving whatever was deployed before it.
+      #
+      # -R is not optional: the sync adds the upstream remote, and gh resolves
+      # a checkout with several remotes to whichever it likes best (2.108
+      # picked upstream and the dispatch died on a 403 against BitMaker-hub
+      # on 2026-12-17). The deploy always belongs to this repository.
       - name: Trigger deployment
         if: steps.sync.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run "Deploy Next.js site to Pages" --ref main
+        run: gh workflow run "Deploy Next.js site to Pages" --ref main -R BitzyLabs/nmv2-web-flasher
